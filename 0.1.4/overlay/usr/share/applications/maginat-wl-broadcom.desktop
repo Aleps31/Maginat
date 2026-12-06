@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Broadcom Wi-Fi driver (wl)
+Name[it]=Driver Wi-Fi Broadcom (wl)
+Name[es]=Controlador Wi-Fi Broadcom (wl)
+Comment=Turn on the proprietary driver for Broadcom Wi-Fi cards that need it
+Comment[it]=Attiva il driver proprietario per le schede Wi-Fi Broadcom che lo richiedono
+Comment[es]=Activa el controlador propietario de las tarjetas Wi-Fi Broadcom que lo necesitan
+Exec=maginat-wl-broadcom
+Icon=network-wireless-driver-maginat
+Terminal=false
+Categories=System;Settings;
