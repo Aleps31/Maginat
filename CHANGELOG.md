@@ -4,6 +4,22 @@ Italiano · [English](#english) · [Español](#español)
 
 ## Italiano
 
+### 0.1.4
+- **Kernel Linux 6.18.63** con il microcode della CPU (Intel e AMD) incorporato. Moduli firmati con la chiave di Maginat: funziona con il Secure Boot. Aggiunti i driver per le unità NPU (Intel ivpu, AMD amdxdna) e per la gestione energetica AMD PMF.
+- **Video e grafica**: Mesa 25.1.8 con accelerazione video (VA-API, VDPAU) e Vulkan; driver Intel iHD (da Broadwell in poi) e i965 (GPU Intel più vecchie).
+- **Archivi compressi**: 7-Zip, Xarchiver e il menu "Crea archivio / Estrai qui" nel gestore file.
+- **Lettore di impronte digitali** (fprintd) con l'utilità "Lettore di impronte"; accesso con impronta spento di default.
+- **Wi-Fi Broadcom** con il driver proprietario `wl`: spento di default, si attiva con l'utilità "Driver Wi-Fi Broadcom (wl)" che mostra prima la licenza.
+- **Tastiere cablate ASUS** (come quella dell'ASUS ET2011E) ora funzionano.
+- **50 sfondi** (erano 44).
+- **Giochi**: carte con la grafica di un mazzo classico, con figure e simboli come nelle carte vere.
+- **Negozio**: nuove app Shotcut, OBS Studio e Pika Backup.
+- **Stampanti**: nuova finestra Stampanti con scelta del driver (USB e stampanti senza IPP); driver Epson (ESC/P-R, serie L/ET/XP/WF), circa 4300 profili Foomatic (HP, Canon, Brother, Samsung, Lexmark, Ricoh e molte altre) e foo2zjs (HP LaserJet 1018/1020/P1102 e altre). Alcune HP LaserJet (1000, 1005, 1018, 1020, P1005-P1008, P1505) richiedono un file firmware non libero che Maginat non contiene: si scarica con `getweb 1018` (root, con Internet).
+- Nuovo aspetto per la barra di avanzamento dell'installatore, Maginat USB e Comandi Maginat; widget senza quello dei collegamenti rapidi; schermate di avvio GRUB con un tema per ogni lingua.
+- **Scelta del disco più sicura**: l'installatore e Maginat USB non mostrano il disco da cui è partita la sessione live.
+- ISO di circa 1,64 GB; RAM a riposo sotto i 600 MB su un portatile reale (live).
+- Limiti: webcam Intel IPU6 non supportate; per le schede NVIDIA solo il driver libero nouveau.
+
 ### 0.1.3
 - **Secure Boot**: shim e GRUB firmati (Ubuntu 24.04), kernel firmato con la chiave di Maginat; la chiave si registra una volta per computer. Lockdown del kernel.
 - **Kernel Linux 6.18.62 LTS**, con USB Attached SCSI e i driver Wi-Fi Broadcom più vecchi (b43, brcmsmac).
@@ -35,6 +51,22 @@ Italiano · [English](#english) · [Español](#español)
 
 ## English
 
+### 0.1.4
+- **Linux kernel 6.18.63** with the CPU microcode (Intel and AMD) built in. Modules signed with the Maginat key: works with Secure Boot. Added drivers for NPUs (Intel ivpu, AMD amdxdna) and AMD PMF power management.
+- **Video and graphics**: Mesa 25.1.8 with video acceleration (VA-API, VDPAU) and Vulkan; Intel iHD (Broadwell and newer) and i965 (older Intel GPUs) drivers.
+- **Compressed archives**: 7-Zip, Xarchiver and the "Create archive / Extract here" menu in the file manager.
+- **Fingerprint reader** (fprintd) with a "Fingerprint reader" tool; fingerprint login off by default.
+- **Broadcom Wi-Fi** with the proprietary `wl` driver: off by default, enabled with the "Broadcom Wi-Fi driver (wl)" tool, which shows the license first.
+- **ASUS wired keyboards** (like the one on the ASUS ET2011E) now work.
+- **50 wallpapers** (were 44).
+- **Games**: cards with the artwork of a classic deck, with court cards and pip layouts like real cards.
+- **Store**: new apps Shotcut, OBS Studio and Pika Backup.
+- **Printers**: new Printers window with driver choice (USB and non-IPP printers); Epson drivers (ESC/P-R, L/ET/XP/WF series), about 4300 Foomatic profiles (HP, Canon, Brother, Samsung, Lexmark, Ricoh and many more) and foo2zjs (HP LaserJet 1018/1020/P1102 and others). Some HP LaserJet models (1000, 1005, 1018, 1020, P1005-P1008, P1505) need a non-free firmware file that Maginat does not contain: download it with `getweb 1018` (root, with Internet).
+- New look for the installer progress bar, Maginat USB and Maginat Commands; widgets without the Quick links one; GRUB boot screens with a theme for each language.
+- **Safer disk choice**: the installer and Maginat USB do not list the disk the live session started from.
+- ISO of about 1.64 GB; RAM at idle under 600 MB on a real laptop (live).
+- Limits: Intel IPU6 webcams not supported; for NVIDIA cards only the free nouveau driver.
+
 ### 0.1.3
 - **Secure Boot**: signed shim and GRUB (Ubuntu 24.04), kernel signed with the Maginat key; enroll the key once per computer. Kernel lockdown.
 - **Linux kernel 6.18.62 LTS**, with USB Attached SCSI and the older Broadcom Wi-Fi drivers (b43, brcmsmac).
@@ -65,6 +97,22 @@ Italiano · [English](#english) · [Español](#español)
 - First public release: Linux From Scratch 12.4, SysV init, Xfce, graphical installer for BIOS and UEFI.
 
 ## Español
+
+### 0.1.4
+- **Kernel Linux 6.18.63** con el microcódigo de la CPU (Intel y AMD) incorporado. Módulos firmados con la clave de Maginat: funciona con Secure Boot. Añadidos los controladores de las NPU (Intel ivpu, AMD amdxdna) y de la gestión de energía AMD PMF.
+- **Vídeo y gráficos**: Mesa 25.1.8 con aceleración de vídeo (VA-API, VDPAU) y Vulkan; controladores Intel iHD (de Broadwell en adelante) e i965 (GPU Intel más antiguas).
+- **Archivos comprimidos**: 7-Zip, Xarchiver y el menú "Crear archivo / Extraer aquí" en el gestor de archivos.
+- **Lector de huellas dactilares** (fprintd) con la utilidad "Lector de huellas"; inicio de sesión con huella desactivado por defecto.
+- **Wi-Fi Broadcom** con el controlador propietario `wl`: desactivado por defecto, se activa con la utilidad "Controlador Wi-Fi Broadcom (wl)", que muestra antes la licencia.
+- **Teclados con cable de ASUS** (como el del ASUS ET2011E) ahora funcionan.
+- **50 fondos de pantalla** (eran 44).
+- **Juegos**: cartas con el diseño de una baraja clásica, con figuras y símbolos como en las cartas reales.
+- **Tienda**: nuevas aplicaciones Shotcut, OBS Studio y Pika Backup.
+- **Impresoras**: nueva ventana Impresoras con elección del controlador (USB e impresoras sin IPP); controladores Epson (ESC/P-R, series L/ET/XP/WF), unos 4300 perfiles Foomatic (HP, Canon, Brother, Samsung, Lexmark, Ricoh y muchas más) y foo2zjs (HP LaserJet 1018/1020/P1102 y otras). Algunos modelos HP LaserJet (1000, 1005, 1018, 1020, P1005-P1008, P1505) necesitan un archivo de firmware no libre que Maginat no incluye: se descarga con `getweb 1018` (root, con Internet).
+- Nuevo aspecto de la barra de progreso del instalador, de Maginat USB y de Comandos de Maginat; widgets sin el de accesos rápidos; pantallas de arranque GRUB con un tema para cada idioma.
+- **Elección de disco más segura**: el instalador y Maginat USB no muestran el disco desde el que arrancó la sesión live.
+- ISO de unos 1,64 GB; RAM en reposo por debajo de 600 MB en un portátil real (live).
+- Límites: webcams Intel IPU6 no compatibles; para las tarjetas NVIDIA solo el controlador libre nouveau.
 
 ### 0.1.3
 - **Secure Boot**: shim y GRUB firmados (Ubuntu 24.04), kernel firmado con la clave de Maginat; la clave se registra una vez por equipo. Lockdown del kernel.

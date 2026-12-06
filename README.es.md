@@ -2,51 +2,51 @@
 
 Una distribución Linux independiente construida desde cero siguiendo **Linux From Scratch 12.4** (init SysV, sin systemd), con el escritorio **Xfce**.
 
-**Última versión: [0.1.3](https://github.com/Aleps31/Maginat/releases/tag/v0.1.3)** · Sitio web: https://aleps31.github.io/Maginat/ · English: [README.md](README.md) · Italiano: [README.it.md](README.it.md)
+**Última versión: [0.1.4](https://github.com/Aleps31/Maginat/releases/tag/v0.1.4)** · Sitio web: https://aleps31.github.io/Maginat/ · English: [README.md](README.md) · Italiano: [README.it.md](README.it.md)
 
 ## Estado
 
-Maginat 0.1.3 es una versión oficial de un proyecto joven (serie 0.x). Se ha probado en máquinas virtuales (BIOS, UEFI y UEFI con Secure Boot; sesión live e instalación en un disco entero, junto a otro sistema, en el espacio libre de un disco, cifrada y portátil en una memoria USB); la sesión live también funcionó, con Secure Boot activado, en un Dell Vostro 15-3568 (gráficos Intel).
+Maginat 0.1.4 es una versión oficial de un proyecto joven (serie 0.x). Se ha probado en máquinas virtuales (sesión live e instalación); la sesión live también funcionó en un Dell Vostro 15-3568 (gráficos Intel). El instalador aún no se ha probado en todo tipo de hardware: cuéntanos cómo te va en las Discussions.
 
 ## Capturas de pantalla
 
-![Escritorio](screenshots/desktop-0.1.3.png)
-![Widgets](screenshots/widget-0.1.3.png)
-![Juegos](screenshots/giochi-0.1.3.png)
-![Fondos de pantalla](screenshots/sfondi-0.1.3.png)
-![fastfetch](screenshots/fastfetch-0.1.3.png)
-![RAM (free -m)](screenshots/ram-free-0.1.3.png)
+![Escritorio](screenshots/desktop-0.1.4.png)
+![Widgets](screenshots/widget-0.1.4.png)
+![Juegos](screenshots/giochi-0.1.4.png)
+![Tienda](screenshots/negozio-0.1.4.png)
+![Comandos de Maginat](screenshots/comandi-0.1.4.png)
+![Maginat USB](screenshots/usb-0.1.4.png)
+![Printers](screenshots/stampanti-0.1.4.png)
+![RAM (free -m)](screenshots/ram-free-0.1.4.png)
+![Maginat 0.1.4 instalada en un ASUS ET2011E (fastfetch)](screenshots/fastfetch-0.1.4.png)
 
 ## Qué incluye
 
-- Xfce con tema, cursores, barra superior y dock personalizados; 44 fondos de pantalla
-- Mullvad Browser, LibreOffice, Tutanota Desktop, mtPaint (Thunderbird y muchas más aplicaciones están a un clic en la Tienda)
-- Widgets del escritorio a elegir: reloj, calendario, tiempo, monitor del sistema, batería y red, accesos rápidos, notas
-- Impresión y escaneo: impresoras y escáneres sin controlador (USB y red), además de los controladores HPLIP (solo impresión), brlaser (Brother) y splix (Samsung, Xerox, Dell, Lexmark, Toshiba)
+- Xfce con tema, cursores, barra superior y dock personalizados; 50 fondos de pantalla
+- Mullvad Browser, LibreOffice, Tutanota Desktop, mtPaint, 7-Zip y Xarchiver (Thunderbird, Shotcut, OBS Studio, Pika Backup y muchas más aplicaciones están a un clic en la Tienda)
+- Widgets del escritorio a elegir: reloj, calendario, tiempo, monitor del sistema, batería y red, notas
+- Impresión y escaneo: impresoras y escáneres sin controlador (USB y red), además de los controladores HPLIP (solo impresión), brlaser (Brother) y splix (Samsung, Xerox, Dell, Lexmark, Toshiba), además de Epson, foo2zjs (HP LaserJet 1018/1020/P1102 y otras) y unos 4300 perfiles Foomatic
 - Wi-Fi, Bluetooth, sonido y gestión de energía; cortafuegos activo por defecto
-- Tienda de Maginat (Flatpak/Flathub) y Actualizar Maginat
+- Aceleración de vídeo (VA-API, VDPAU) y Vulkan en Intel, AMD y otras GPU compatibles con Mesa
+- Tienda de Maginat (Flatpak/Flathub), Actualizar Maginat, Comandos de Maginat (los comandos `magi` más usados) y Maginat USB (graba una imagen ISO en una memoria USB)
 - Juegos Veintiuna y Póker
 - Instalador gráfico para BIOS y UEFI, con presentación y barra de progreso real: borra un disco entero, usa una partición existente, usa el espacio libre de un disco (no se borra nada) o instala en una memoria USB que arranca en cualquier PC; cifrado de disco opcional (LUKS2)
 - Interfaz en inglés, italiano y español
 
-## Novedades de la 0.1.3
+## Novedades de la 0.1.4
 
-- **Secure Boot**: shim y GRUB firmados (de Ubuntu 24.04), kernel firmado con la clave de Maginat; la clave se registra una vez por equipo (ver abajo)
-- **Lockdown del kernel** activado; kernel Linux 6.18.62 LTS recompilado con soporte USB Attached SCSI (UAS) y con los controladores Wi-Fi Broadcom más antiguos (b43, brcmsmac) como módulos
-- **Actualizaciones de seguridad** ya en la ISO (misma serie que antes, solo correcciones): kernel Linux 6.18.62, OpenSSL 3.5.9, curl 8.23.0, OpenSSH 10.6p2, libpng 1.6.59, xz 5.8.4, git 2.47.3, zlib 1.3.2, Python 3.13.18
-- **Español** añadido: interfaz, aplicaciones, juegos, instalador y teclado. El idioma se elige en la primera pantalla del arranque
-- **Sesión live como en otras distribuciones**: arranca directamente el escritorio con el icono "Instalar Maginat" (sin menú de texto)
-- Nuevo **menú de arranque**: Maginat, con persistencia, gráficos seguros, compatibilidad, configuración del firmware
-- **Instalador flexible**: disco entero, partición existente, **espacio libre junto a otro sistema (arranque dual)**, **reducción de una partición Windows o Linux para hacer espacio (experimental)** o **instalación portátil** en una memoria USB (BIOS y UEFI); los otros sistemas encontrados en el disco se añaden al menú de arranque
-- **Cifrado de disco (LUKS2)**, opcional en un disco entero, en una partición existente (con una pequeña partición separada para `/boot`), en el espacio libre o en una memoria USB portátil: la contraseña se pide en cada arranque; una **clave de recuperación** (16 caracteres) se muestra durante la instalación y también desbloquea el disco
-- **Actualizaciones del sistema** en Actualizar Maginat: paquetes firmados (incluido el kernel), kernel anterior conservado como respaldo, **"Deshacer la última actualización"**, comprobación diaria con notificación (pregunta una vez, solo en el sistema instalado)
-- **Versiones nuevas de Maginat sin nueva ISO**: Actualizar Maginat puede llevar la 0.1.3 a las versiones siguientes con un paquete firmado; los ajustes que hayas cambiado se conservan (la versión nueva se guarda al lado como `.nuovo-…`) y la actualización se puede deshacer
-- Aviso cuando una tarjeta Wi-Fi necesita un firmware que no está instalado, más la utilidad **Firmware Wi-Fi Broadcom** en el menú que lo descarga e instala (hace falta otra conexión a Internet)
-- Utilidad **Complemento de impresoras HP** en el menú: descarga en tu equipo el complemento propietario de HP (necesario para algunas impresoras), comprueba su firma e integridad, muestra la licencia de HP y lo instala (aún no probada con una impresora HP real)
-- Los iconos de las aplicaciones Flatpak ahora se ven correctamente (los iconos SVG se convierten automáticamente)
-- **Widgets del escritorio** rediseñados, ventanas y menús claros, 44 fondos (eran 26), "M" animada antes de la pantalla de inicio de sesión, nuevos gráficos de Veintiuna y Póker
-- Thunderbird ya no está en la ISO (sigue en la Tienda); ISO de unos 1,4 GB
-- RAM en reposo: unos **270 MB** en una máquina virtual y unos **600 MB** en un portátil real (sesión live); unos **4,1 GB** de disco tras la instalación
+- **Kernel Linux 6.18.63** con el microcódigo de la CPU (Intel y AMD) incorporado, de modo que las CPU se actualizan desde el primer momento del arranque. Los módulos están firmados con la clave de Maginat: funciona con Secure Boot. Añadidos los controladores de las NPU (Intel ivpu, AMD amdxdna) y de la gestión de energía AMD PMF
+- **Vídeo y gráficos**: Mesa 25.1.8 recompilado con aceleración de vídeo (VA-API, VDPAU) y Vulkan; controlador de vídeo Intel iHD (de Broadwell en adelante) e i965 (GPU Intel más antiguas)
+- **Archivos comprimidos**: 7-Zip, Xarchiver y el menú "Crear archivo / Extraer aquí" en el gestor de archivos
+- **Lector de huellas dactilares** (fprintd): incluye la utilidad "Lector de huellas"; el inicio de sesión con huella está **desactivado por defecto**
+- **Wi-Fi Broadcom** (controlador propietario `wl`): **desactivado por defecto**; solo se activa a petición con la utilidad "Controlador Wi-Fi Broadcom (wl)", que muestra antes la licencia
+- **Teclados con cable de ASUS** (como el del ASUS ET2011E) ahora funcionan
+- **50 fondos de pantalla** (eran 44)
+- **Juegos** (Veintiuna y Póker): cartas con el diseño de una baraja clásica, con figuras y símbolos como en las cartas reales
+- **Tienda**: nuevas aplicaciones para instalar con un clic: Shotcut (editor de vídeo), OBS Studio (grabación de pantalla) y Pika Backup (copias de seguridad)
+- **Nuevo aspecto** de la barra de progreso del instalador, de **Maginat USB** y de **Comandos de Maginat**; widgets del escritorio sin el de accesos rápidos; pantallas de arranque GRUB con un tema para cada idioma
+- **Elección de disco más segura**: el instalador y Maginat USB no muestran el disco desde el que arrancó la sesión live, así no se puede borrar por error
+- ISO de unos 1,64 GB; RAM en reposo por debajo de 600 MB en un portátil real (sesión live)
 
 ## Descarga e instalación
 
@@ -54,12 +54,16 @@ Descarga la ISO desde la página de [Releases](https://github.com/Aleps31/Magina
 
 | Archivo | Notas |
 |---|---|
-| maginat-0.1.3.iso | live + instalador arrancable, unos 1,4 GB |
-| maginat-sviluppo-0.1.3.tar.xz | herramientas de desarrollo, las descarga la Tienda (no cambiar el nombre) |
-| maginat-0.1.3-sources.tar | fuentes de los paquetes nuevos o modificados, configuración del kernel |
+| maginat-0.1.4.iso | live + instalador arrancable, unos 1,64 GB |
+| maginat-sviluppo-0.1.4.tar.xz | herramientas de desarrollo, las descarga la Tienda (no cambiar el nombre) |
+| maginat-0.1.4-sources.tar | fuentes de los paquetes nuevos o modificados, configuración del kernel |
 | SHA256SUMS | sumas de verificación |
 
+SHA-256 de la ISO: `e255892be352e74fd0cdebd65c6e1ff206c6a789b81ccf21cbcd1369f96ccb33`
+
 En la sesión live el usuario es `utente` y la contraseña es `maginat` (solo hace falta para desbloquear la pantalla).
+
+**¿Ya usas la 0.1.3?** La 0.1.4 no se descarga desde "Actualizar Maginat": descarga la nueva ISO.
 
 ### Secure Boot
 
@@ -73,7 +77,7 @@ Alternativas: probarla en una máquina virtual o desactivar Secure Boot en la co
 
 ## Menú de arranque
 
-1. **Maginat 0.1.3**: arranque normal (abre el registro de la clave si hace falta)
+1. **Maginat 0.1.4**: arranque normal (abre el registro de la clave si hace falta)
 2. **Con persistencia**: conserva tus archivos en la memoria USB (`sudo maginat-persistenza`)
 3. **Gráficos seguros**: para pantallas que se quedan en negro
 4. **Compatibilidad**: opciones adicionales para hardware antiguo o poco habitual
@@ -82,10 +86,11 @@ Alternativas: probarla en una máquina virtual o desactivar Secure Boot en la co
 ## Limitaciones conocidas
 
 - Secure Boot: la clave de Maginat debe registrarse una vez por equipo. El kernel funciona en modo lockdown: los módulos sin firmar (por ejemplo los controladores propietarios de NVIDIA o los módulos de host de VirtualBox) no se pueden cargar y no hay hibernación
+- Gráficos: para las tarjetas NVIDIA solo está el controlador libre **nouveau** (el propietario está previsto para una versión futura). Las webcams Intel IPU6 no son compatibles
 - Cifrado de disco (LUKS2): si olvidas la contraseña y pierdes la clave de recuperación los datos no se pueden recuperar; `/boot` no está cifrada; para cifrar una partición existente hace falta una segunda partición (al menos 512 MiB) en el mismo disco para `/boot`
 - La reducción de una partición (opción 5 del instalador) es **experimental**: funciona con particiones NTFS (Windows) y ext2/3/4 y conserva sus archivos, pero un corte de luz o un error aún pueden causar pérdida de datos, así que haz antes una copia de seguridad. Rechaza BitLocker, Windows hibernado (inicio rápido) y sistemas de archivos con errores; en esos casos libera tú el espacio desde el otro sistema (con BitLocker, suspéndelo antes)
 - La contraseña del disco se escribe con la distribución elegida en la instalación (27 distribuciones, sobre todo europeas); con otros teclados (por ejemplo griego, cirílico, lituano, letón, rumano) elige US y escríbela como en un teclado estadounidense. Solo puede contener letras sin acentos, dígitos y símbolos comunes
-- Aún no compatible: controladores propietarios de NVIDIA, Wi-Fi Broadcom `wl` y lectores de huellas (previstos para la 0.1.4)
+- El controlador Broadcom `wl` y el inicio de sesión con huella están **desactivados por defecto** y los debe activar el usuario; puede que no funcionen en todos los dispositivos, así que se agradecen los informes de compatibilidad. El controlador `wl` es propietario
 - Instalar junto a otro sistema modifica la tabla de particiones (el modo de espacio libre solo añade particiones): haz antes una copia de los datos importantes
 - Algunas tarjetas Wi-Fi Broadcom antiguas necesitan un firmware que no se puede redistribuir (b43): Maginat avisa cuando falta y ofrece la utilidad **Firmware Wi-Fi Broadcom** (menú) para descargarlo, que necesita otra conexión a Internet (Ethernet o conexión compartida por USB del teléfono)
 - Las actualizaciones cubren las aplicaciones Flatpak, los paquetes de sistema firmados y las versiones nuevas de Maginat (sin nueva ISO); los ajustes ya guardados en tu carpeta personal (panel, fondo) no se cambian con una actualización de versión
@@ -94,7 +99,7 @@ Alternativas: probarla en una máquina virtual o desactivar Secure Boot en la co
 
 ## Código fuente
 
-Nuestros scripts de construcción y la configuración están en `build/`, `system/` y en las carpetas de cada versión (`0.1.1/`, `0.1.2/`, `0.1.3/`: scripts en `build/` y archivos en `overlay/`). Los archivos de fuentes se adjuntan a cada release: las fuentes base están en la release 0.1, los paquetes más recientes en las siguientes. Los binarios oficiales proceden de los proyectos originales que figuran en el archivo de fuentes.
+Nuestros scripts de construcción y la configuración están en `build/`, `system/` y en las carpetas de cada versión (`0.1.1/`, `0.1.2/`, `0.1.3/`, `0.1.4/`: scripts en `build/` y archivos en `overlay/`). Los archivos de fuentes se adjuntan a cada release: las fuentes base están en la release 0.1, los paquetes más recientes en las siguientes. Los binarios oficiales proceden de los proyectos originales que figuran en el archivo de fuentes.
 
 ## Créditos
 
