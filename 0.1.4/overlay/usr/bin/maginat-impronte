@@ -1,0 +1,115 @@
+#!/bin/bash
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+# maginat-impronte: registra le impronte digitali e attiva/disattiva l'accesso con impronta (fprintd)
+# Licenza dello script: GPL-2.0-or-later
+case "${MAGINAT_LANG:-$LANG}" in it*) L=it;; es*) L=es;; *) L=en;; esac
+t() { case "$L" in it) echo "$1";; es) echo "$3";; *) echo "$2";; esac; }
+PAMDIR=${MAGI_PAMDIR:-/etc/pam.d}
+FILES="lightdm system-auth"
+MARK="# maginat-impronte"
+LINE="auth      sufficient pam_fprintd.so max-tries=1 timeout=10 $MARK"
+ME=$(readlink -f "$0")
+
+pam_on() {
+  for f in $FILES; do
+    p="$PAMDIR/$f"; [ -f "$p" ] || continue
+    grep -q -e "$MARK" "$p" && continue
+    cp -n "$p" "$p.maginat-prima"
+    sed -i "/^auth[[:space:]]\+required[[:space:]]\+pam_unix\.so/i\\$LINE" "$p"
+  done
+}
+pam_off() {
+  for f in $FILES; do
+    p="$PAMDIR/$f"; [ -f "$p" ] || continue
+    sed -i "\|$MARK\$|d" "$p"
+  done
+}
+pam_attivo() { grep -q -e "$MARK" "$PAMDIR/lightdm" 2>/dev/null; }
+
+if [ "$(id -u)" != 0 ] && [ -z "$MAGI_PROVA" ]; then
+  if command -v sudo >/dev/null 2>&1; then
+    if [ -n "$DISPLAY" ] && [ -x /usr/bin/maginat-askpass ]; then
+      export SUDO_ASKPASS=/usr/bin/maginat-askpass
+      exec sudo -A env DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" LANG="$LANG" MAGINAT_LANG="$MAGINAT_LANG" MAGI_UTENTE="$(id -un)" "$ME" "$@"
+    fi
+    exec sudo env DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" LANG="$LANG" MAGINAT_LANG="$MAGINAT_LANG" MAGI_UTENTE="$(id -un)" "$ME" "$@"
+  fi
+  echo "$(t 'Servono i permessi di amministratore.' 'Administrator rights are needed.' 'Hacen falta permisos de administrador.')"
+  exit 1
+fi
+
+# modalita' interne (da root, usate dall'utilita' stessa e dalle prove)
+case "$1" in
+  --pam-on) pam_on; exit 0;;
+  --pam-off) pam_off; exit 0;;
+  --enroll) fprintd-enroll "$2"; echo; read -r -p "$(t 'Premi Invio per chiudere ' 'Press Enter to close ' 'Pulsa Intro para cerrar ')" _; exit 0;;
+esac
+
+U=${MAGI_UTENTE:-${SUDO_USER:-}}
+GUI=0
+[ -n "$DISPLAY" ] && command -v yad >/dev/null 2>&1 && GUI=1
+TIT=$(t 'Lettore di impronte' 'Fingerprint reader' 'Lector de huellas')
+Y() { yad --center --window-icon=dialog-password --title="$TIT" "$@"; }
+BC="$(t Esci Quit Salir):1"
+BK="OK:0"
+info() {
+  if [ "$GUI" = 1 ]; then Y --image="${2:-dialog-information}" --width=480 --text="$1" --button="OK:0"; else printf '%b\n' "$1"; fi
+}
+chiedi() {
+  if [ "$GUI" = 1 ]; then Y --image=dialog-question --width=480 --text="$1" --button="$(t Annulla Cancel Cancelar):1" --button="$(t Continua Continue Continuar):0"; return $?; fi
+  printf '%b\n' "$1"
+  [ -n "$MAGI_SI" ] && return 0
+  read -p "$(t 'Continuare? [s/N] ' 'Continue? [y/N] ' '¿Continuar? [s/N] ')" r
+  case "$r" in y|Y|s|S|si|sí|yes) return 0;; *) return 1;; esac
+}
+fine() { info "$1" dialog-error; exit 1; }
+
+[ -n "$U" ] || fine "$(t 'Non riesco a capire per quale utente registrare le impronte.' 'I cannot tell which user to register fingerprints for.' 'No puedo saber para qué usuario registrar las huellas.')"
+command -v fprintd-list >/dev/null 2>&1 || fine "$(t 'Il supporto alle impronte (fprintd) non è installato.' 'Fingerprint support (fprintd) is not installed.' 'El soporte de huellas (fprintd) no está instalado.')"
+
+stato() { OUT=$(fprintd-list "$U" 2>&1); }
+stato
+echo "$OUT" | grep -q -i -E "found [1-9]" || fine "$(t 'Non ho trovato nessun lettore di impronte compatibile in questo computer.\n\nSe il tuo portatile ha un lettore, potrebbe non essere supportato: l'"'"'elenco dei modelli è su https://fprint.freedesktop.org/supported-devices.html' 'I did not find a compatible fingerprint reader in this computer.\n\nIf your laptop has a reader, it may not be supported: the list of models is at https://fprint.freedesktop.org/supported-devices.html' 'No he encontrado ningún lector de huellas compatible en este ordenador.\n\nSi tu portátil tiene un lector, puede que no sea compatible: la lista de modelos está en https://fprint.freedesktop.org/supported-devices.html')"
+
+while true; do
+  stato
+  DITA=$(echo "$OUT" | grep -c -E '^ - #[0-9]')
+  if pam_attivo; then TOG="$(t 'Disattiva l'"'"'accesso con impronta' 'Turn off fingerprint login' 'Desactivar el acceso con huella')"; else TOG="$(t 'Attiva l'"'"'accesso con impronta (login e richieste di password)' 'Turn on fingerprint login (login and password prompts)' 'Activar el acceso con huella (inicio de sesión y solicitudes de contraseña)')"; fi
+  A1="$(t 'Registra un dito' 'Enroll a finger' 'Registrar un dedo')"
+  A2="$(t 'Cancella le mie impronte' 'Delete my fingerprints' 'Borrar mis huellas')"
+  TXT="$(t "Lettore trovato. Impronte registrate per $U: $DITA" "Reader found. Fingerprints enrolled for $U: $DITA" "Lector encontrado. Huellas registradas para $U: $DITA")"
+  if [ "$GUI" = 1 ]; then
+    SEL=$(Y --list --width=520 --height=300 --no-headers --hide-column=1 --print-column=1 --separator="" --text="$TXT" --column=id --column=x 1 "$A1" 2 "$A2" 3 "$TOG" --button="$BC" --button="$BK")
+    [ $? = 0 ] || exit 0
+  else
+    printf '%s\n 1) %s\n 2) %s\n 3) %s\n 0) %s\n' "$TXT" "$A1" "$A2" "$TOG" "$(t Esci Quit Salir)"
+    read -p "> " SEL
+  fi
+  case "$SEL" in
+    1)
+      if command -v xfce4-terminal >/dev/null 2>&1 && [ "$GUI" = 1 ]; then
+        xfce4-terminal --title="$TIT" -x "$ME" --enroll "$U"
+      else
+        "$ME" --enroll "$U"
+      fi
+      ;;
+    2)
+      chiedi "$(t 'Cancellare tutte le impronte registrate per questo utente?' 'Delete all fingerprints enrolled for this user?' '¿Borrar todas las huellas registradas para este usuario?')" && fprintd-delete "$U" >/dev/null 2>&1
+      pam_attivo && [ "$(fprintd-list "$U" 2>&1 | grep -c -E '^ - #[0-9]')" = 0 ] && "$ME" --pam-off
+      ;;
+    3)
+      if pam_attivo; then
+        "$ME" --pam-off
+        info "$(t 'Accesso con impronta disattivato: si entra di nuovo solo con la password.' 'Fingerprint login turned off: you sign in with the password only.' 'Acceso con huella desactivado: se entra solo con la contraseña.')"
+      else
+        if [ "$DITA" = 0 ]; then
+          info "$(t 'Prima devi registrare almeno un dito.' 'You must enroll at least one finger first.' 'Primero debes registrar al menos un dedo.')" dialog-warning
+        else
+          chiedi "$(t 'Con l'"'"'accesso con impronta puoi entrare e confermare le richieste di password appoggiando il dito. Se l'"'"'impronta non viene riconosciuta, dopo qualche secondo puoi sempre usare la password.\n\nAttivarlo?' 'With fingerprint login you can sign in and confirm password prompts by touching the reader. If the fingerprint is not recognised, you can always use the password after a few seconds.\n\nTurn it on?' 'Con el acceso con huella puedes iniciar sesión y confirmar las solicitudes de contraseña tocando el lector. Si no se reconoce la huella, siempre puedes usar la contraseña tras unos segundos.\n\n¿Activarlo?')" && { "$ME" --pam-on; info "$(t 'Accesso con impronta attivato.' 'Fingerprint login turned on.' 'Acceso con huella activado.')"; }
+        fi
+      fi
+      ;;
+    0|"") exit 0;;
+  esac
+  [ "$GUI" = 1 ] || true
+done

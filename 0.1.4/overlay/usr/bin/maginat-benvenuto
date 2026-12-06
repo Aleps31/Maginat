@@ -1,0 +1,94 @@
+#!/usr/bin/python3
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+import os, shutil, subprocess, sys
+D = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "maginat")
+F = os.path.join(D, "benvenuto-no")
+if os.path.exists(F):
+    sys.exit(0)
+sys.path.insert(0, "/usr/share/maginat")
+import tkinter as tk
+from maginat_ui import *
+
+
+def lancia(cmd):
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def rete():
+    if shutil.which("nm-connection-editor"):
+        lancia(["nm-connection-editor"])
+    else:
+        lancia(["notify-send", "Maginat", t("Rete e Wi-Fi", "Network and Wi-Fi", "Red y Wi-Fi") + ": nm-applet"])
+
+
+def icona_wifi(cv, cx, cy, col):
+    for r in (20, 14, 8):
+        cv.create_arc(cx - r, cy - r + 8, cx + r, cy + r + 8, start=45, extent=90, style="arc", outline=col, width=3)
+    cv.create_oval(cx - 3, cy + 9, cx + 3, cy + 15, fill=col, outline=col)
+
+
+def icona_mondo(cv, cx, cy, col):
+    cv.create_oval(cx - 16, cy - 14, cx + 16, cy + 18, outline=col, width=2.5)
+    cv.create_oval(cx - 7, cy - 14, cx + 7, cy + 18, outline=col, width=2)
+    cv.create_line(cx - 16, cy + 2, cx + 16, cy + 2, fill=col, width=2)
+
+
+def icona_borsa(cv, cx, cy, col):
+    cv.create_rectangle(cx - 14, cy - 4, cx + 14, cy + 18, outline=col, width=2.5)
+    cv.create_arc(cx - 8, cy - 14, cx + 8, cy + 6, start=0, extent=180, style="arc", outline=col, width=2.5)
+
+
+def main():
+    r = finestra(t("Benvenuto in Maginat", "Welcome to Maginat", "Bienvenido a Maginat"), 480, 470)
+    nm = tk.IntVar(value=0)
+
+    def segna():
+        if nm.get():
+            try:
+                os.makedirs(D, exist_ok=True)
+                open(F, "w").close()
+            except OSError:
+                pass
+
+    def chiudi():
+        segna()
+        r.destroy()
+    barra_bottoni(r, [(t("Chiudi", "Close", "Cerrar"), chiudi, "pieno")])
+    top = tk.Frame(r, bg=BG)
+    top.pack(fill="x", pady=(18, 6))
+    logo = immagine("logo-72.png")
+    if logo:
+        top._l = logo
+        tk.Label(top, image=logo, bg=BG).pack()
+    tk.Label(top, text=t("Benvenuto in Maginat", "Welcome to Maginat", "Bienvenido a Maginat"), font=font(22, True), fg=BLU_SC, bg=BG).pack(pady=(6, 0))
+    tk.Label(top, text="Maginat 0.1.4 · " + t("Distribuzione Linux costruita da zero.\nPuoi iniziare da qui:", "A Linux distribution built from scratch.\nYou can start here:", "Distribución Linux construida desde cero.\nPuedes empezar aquí:"),
+             font=font(13), fg=SUB, bg=BG, justify="center").pack(pady=(4, 0))
+    card = tk.Frame(r, bg=BG)
+    card.pack(pady=12)
+    voci = [(t("Rete e Wi-Fi", "Network and Wi-Fi", "Red y Wi-Fi"), icona_wifi, rete),
+            (t("Lingua", "Language", "Idioma"), icona_mondo, lambda: lancia(["maginat-lingua"])),
+            (t("Negozio", "Store", "Tienda"), icona_borsa, lambda: lancia(["maginat-negozio"]))]
+    for nome, ic, cmd in voci:
+        cv = tk.Canvas(card, width=132, height=108, bg=BG, highlightthickness=0, cursor="hand2")
+        cv.pack(side="left", padx=6)
+
+        def disegna(sopra=False, cv=cv, nome=nome, ic=ic):
+            cv.delete("all")
+            rrect(cv, 1, 1, 131, 107, 14, fill=BLU_CH if sopra else "#f8faff", outline=BLU if sopra else "#d5dce8")
+            ic(cv, 66, 34, BLU)
+            cv.create_text(66, 88, text=nome, font=font(13), fill=TXT)
+        disegna()
+        cv.bind("<Enter>", lambda e, d=disegna: d(True))
+        cv.bind("<Leave>", lambda e, d=disegna: d(False))
+        cv.bind("<Button-1>", lambda e, c=cmd: (segna(), c()))
+    ck = tk.Checkbutton(r, text=t("Non mostrare più", "Do not show again", "No mostrar más"), variable=nm, font=font(12), fg=SUB, bg=BG,
+                        activebackground=BG, selectcolor=BG, highlightthickness=0, bd=0)
+    ck.pack(anchor="w", padx=30, pady=(6, 0))
+    r.protocol("WM_DELETE_WINDOW", chiudi)
+    r.mainloop()
+
+
+main()

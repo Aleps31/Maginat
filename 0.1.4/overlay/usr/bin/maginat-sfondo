@@ -1,0 +1,39 @@
+#!/bin/sh
+# Maginat - imposta lo sfondo Maginat la prima volta che compare uno schermo (nome qualunque).
+# Non usa xrandr (non c'e in Maginat): legge i monitor collegati da /sys/class/drm.
+# Dopo la prima volta non tocca piu' nulla: se l'utente cambia sfondo, la scelta resta.
+IMG=/usr/share/backgrounds/maginat/maginat-18-autunno.jpg
+[ -f "$IMG" ] || exit 0
+D="${XDG_CONFIG_HOME:-$HOME/.config}/maginat"
+mkdir -p "$D"
+# aspetta che il desktop (xfdesktop) sia partito, al massimo 30 secondi
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  pgrep -x xfdesktop >/dev/null 2>&1 && break
+  sleep 2
+done
+sleep 2
+
+imposta() {
+  base="/backdrop/screen0/monitor$1/workspace0"
+  xfconf-query -c xfce4-desktop -p "$base/color-style" -n -t int -s 0 2>/dev/null
+  xfconf-query -c xfce4-desktop -p "$base/image-style" -n -t int -s 5 2>/dev/null
+  xfconf-query -c xfce4-desktop -p "$base/last-image" -n -t string -s "$IMG" 2>/dev/null
+}
+
+for giro in 1 2 3; do
+  for s in /sys/class/drm/card*-*/status; do
+    [ -r "$s" ] || continue
+    [ "$(cat "$s" 2>/dev/null)" = "connected" ] || continue
+    n=${s%/status}; n=${n##*/}; n=${n#card*-}     # es. DVI-I-1
+    [ -e "$D/sfondo-$n" ] && continue
+    imposta "$n"                                   # DVI-I-1
+    imposta "${n%-*}${n##*-}"                      # DVI-I1
+    num=${n##*-}
+    case "$num" in
+      ''|*[!0-9]*) ;;
+      *) tipo=${n%%-*}; imposta "$tipo-$((num-1))"; imposta "$tipo$((num-1))" ;;   # DVI-0 / DVI0 (driver radeon)
+    esac
+    : > "$D/sfondo-$n"
+  done
+  sleep 3
+done

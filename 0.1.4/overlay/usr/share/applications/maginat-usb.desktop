@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Maginat USB
+Name[it]=Maginat USB
+Name[es]=Maginat USB
+Comment=Write an ISO image to a USB drive
+Comment[it]=Scrivi un'immagine ISO su una chiavetta USB
+Comment[es]=Escribe una imagen ISO en una memoria USB
+Exec=maginat-usb %f
+Icon=maginat-usb
+Terminal=false
+Categories=System;Utility;
+MimeType=application/x-iso9660-image;application/vnd.efi.iso;
+Keywords=usb;iso;pendrive;chiavetta;memoria;

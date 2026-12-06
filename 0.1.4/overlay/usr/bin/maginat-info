@@ -1,0 +1,117 @@
+#!/usr/bin/python3
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+import os, platform, shutil, subprocess, sys
+sys.path.insert(0, "/usr/share/maginat")
+import tkinter as tk
+from maginat_ui import *
+
+SITO = "https://aleps31.github.io/Maginat/"
+BUG = "https://github.com/Aleps31/Maginat/issues"
+
+
+def osrel():
+    d = {}
+    try:
+        for r in open("/etc/os-release"):
+            if "=" in r:
+                k, v = r.strip().split("=", 1)
+                d[k] = v.strip('"')
+    except OSError:
+        pass
+    return d
+
+
+def cpu():
+    try:
+        for r in open("/proc/cpuinfo"):
+            if r.startswith("model name"):
+                return r.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return "?"
+
+
+def ram():
+    try:
+        for r in open("/proc/meminfo"):
+            if r.startswith("MemTotal"):
+                return "%.1f GB" % (int(r.split()[1]) / 1048576)
+    except OSError:
+        pass
+    return "?"
+
+
+def gpu():
+    try:
+        o = subprocess.run(["lspci"], capture_output=True, text=True, timeout=5).stdout
+        r = [l.split(": ", 1)[1] for l in o.splitlines() if "VGA" in l or "3D controller" in l]
+        if r:
+            return "; ".join(r)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return "?"
+
+
+def disco():
+    u = shutil.disk_usage("/")
+    g = 1073741824
+    return t("%.1f GB liberi su %.1f GB", "%.1f GB free of %.1f GB", "%.1f GB libres de %.1f GB") % (u.free / g, u.total / g)
+
+
+def uptime():
+    try:
+        s = int(float(open("/proc/uptime").read().split()[0]))
+    except OSError:
+        return "?"
+    return "%d h %d min" % (s // 3600, (s % 3600) // 60)
+
+
+def apri(url):
+    n = subprocess.DEVNULL
+    try:
+        subprocess.Popen(["mullvad-browser", url], stdout=n, stderr=n)
+    except OSError:
+        try:
+            subprocess.Popen(["xdg-open", url], stdout=n, stderr=n)
+        except OSError:
+            pass
+
+
+def main():
+    o = osrel()
+    righe = [
+        (t("Versione", "Version", "Versión"), o.get("PRETTY_NAME", "Maginat")),
+        ("Kernel", platform.release()),
+        (t("Processore", "Processor", "Procesador"), cpu()),
+        ("RAM", ram()),
+        (t("Grafica", "Graphics", "Gráficos"), gpu()),
+        (t("Disco", "Disk", "Disco"), disco()),
+        (t("Acceso da", "Uptime", "Encendido desde"), uptime()),
+    ]
+    r = finestra(t("Informazioni su Maginat", "About Maginat", "Acerca de Maginat"), 460, 560)
+    barra = barra_bottoni(r, [(t("Sito web", "Website", "Sitio web"), lambda: apri(SITO), "bordo"),
+                              (t("Segnala un problema", "Report a problem", "Informar de un problema"), lambda: apri(BUG), "bordo"),
+                              (t("Chiudi", "Close", "Cerrar"), r.destroy, "pieno")])
+    top = tk.Frame(r, bg=BG)
+    top.pack(fill="x", pady=(18, 4))
+    logo = immagine("logo-96.png")
+    if logo:
+        top._l = logo
+        tk.Label(top, image=logo, bg=BG).pack()
+    tk.Label(top, text="Maginat", font=font(24, True), fg=BLU_SC, bg=BG).pack(pady=(4, 0))
+    tk.Label(top, text=t("Distribuzione Linux indipendente,\ncostruita da zero (LFS) con Xfce.",
+                         "Independent Linux distribution,\nbuilt from scratch (LFS) with Xfce.",
+                         "Distribución Linux independiente,\nconstruida desde cero (LFS) con Xfce."),
+             font=font(13), fg=SUB, bg=BG, justify="center").pack(pady=(4, 8))
+    tab = tk.Frame(r, bg=BG, highlightthickness=1, highlightbackground="#e1e6ee")
+    tab.pack(fill="x", padx=30, pady=6)
+    for i, (k, v) in enumerate(righe):
+        f = tk.Frame(tab, bg="#f6f8fb" if i % 2 else BG)
+        f.pack(fill="x")
+        tk.Label(f, text=k, font=font(13), fg=GRIGIO, bg=f["bg"], width=11, anchor="w").pack(side="left", padx=(12, 0), pady=5)
+        tk.Label(f, text=v, font=font(13), fg=TXT, bg=f["bg"], anchor="w", justify="left", wraplength=290).pack(side="left", padx=4, pady=5)
+    tk.Label(r, text=t("Contatti", "Contact", "Contacto") + ": maginatlinux@proton.me", font=font(12), fg=GRIGIO, bg=BG).pack(pady=8)
+    r.mainloop()
+
+
+main()

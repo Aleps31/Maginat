@@ -1,0 +1,9 @@
+#!/bin/sh
+# Avvia il vecchio maginat-tray (icone nella zona di notifica) solo se il pannello NON ha il plugin "Indicatori di Maginat".
+f="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+if [ -f "$f" ]; then
+  grep -q maginat-volume "$f" && exit 0
+else
+  grep -q maginat-volume /etc/xdg/xfce4/panel/default.xml 2>/dev/null && exit 0
+fi
+exec /usr/bin/maginat-tray

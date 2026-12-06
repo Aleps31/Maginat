@@ -1,0 +1,193 @@
+#!/usr/bin/python3
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+# Stile tecnico piatto (come il Negozio e Maginat USB).
+# maginat-lingua [it|en|es]: scelta della lingua di Maginat (con argomento, la imposta senza finestra di scelta).
+import os, subprocess, sys
+sys.path.insert(0, "/usr/share/maginat")
+
+GRAF = {"ok": True}
+VERDE = "#1f9d4d"
+
+
+def scrivi(L, pw=None):
+    if os.geteuid() == 0:
+        try:
+            open("/etc/maginat-lang", "w").write(L + "\n")
+            return True
+        except OSError:
+            return False
+    cmd = 'echo %s > /etc/maginat-lang' % L
+    if pw is None:
+        return subprocess.run(["sudo", "-n", "sh", "-c", cmd], capture_output=True).returncode == 0
+    return subprocess.run(["sudo", "-S", "-p", "", "sh", "-c", cmd], input=pw + "\n", text=True, capture_output=True).returncode == 0
+
+
+def senza_password():
+    return os.geteuid() == 0 or subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0
+
+
+def salva(L, padre=None):
+    from maginat_ui import password, t
+    if senza_password():
+        return scrivi(L)
+    pw = password(padre, t("Lingua", "Language", "Idioma"), t("Password per cambiare la lingua:", "Password to change the language:", "Contraseña para cambiar el idioma:"))
+    if pw is None:
+        return None
+    return scrivi(L, pw)
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("it", "en", "es"):
+        import tkinter as tk
+        from maginat_ui import finestra
+        r = finestra("Maginat", 1, 1)
+        r.withdraw()
+        ok = salva(sys.argv[1], r)
+        sys.exit(0 if ok else 1)
+    import tkinter as tk
+    import maginat_ui
+    getattr(maginat_ui, "stile_nero", lambda: None)()  # Liberation Serif, testi neri
+    from maginat_ui import (finestra, barra_bottoni, piede, dialogo, font, t, lingua, immagine,
+                            BG, HDR, LINE, LINE2, SUB, TXT)
+    from tkinter import font as tkfont
+
+    # ---- stile tecnico piatto (lo stesso del Negozio): fascia grigio-azzurra, tabelle a righe sottili, identificatori in DejaVu Sans Mono
+    from tkinter import font as tkfont
+    MONO = "DejaVu Sans Mono"
+    SELE = "#dfe8f8"
+    HOV = "#eef3fb"
+    _fm = {}
+
+
+    def fm(px, bold=False):
+        k = (px, bold)
+        if k not in _fm:
+            _fm[k] = tkfont.Font(family=MONO, size=-px, weight="bold" if bold else "normal")
+        return _fm[k]
+
+
+    def testata(parent, titolo, sotto):
+        hd = tk.Frame(parent, bg=HDR)
+        hd.pack(fill="x")
+        img = immagine("logo-40.png")
+        if img:
+            hd._img = img
+            tk.Label(hd, image=img, bg=HDR).pack(side="left", padx=(16, 10), pady=10)
+        col = tk.Frame(hd, bg=HDR)
+        col.pack(side="left", pady=10)
+        tk.Label(col, text=titolo, font=font(18, True), fg=TXT, bg=HDR).pack(anchor="w")
+        tk.Label(col, text=sotto, font=fm(11), fg=SUB, bg=HDR).pack(anchor="w", pady=(1, 0))
+        tk.Frame(parent, bg=LINE, height=1).pack(fill="x")
+        return hd
+
+
+    def titolo_sez(parent, testo, extra=None, bg=BG):
+        fr = tk.Frame(parent, bg=bg)
+        fr.pack(fill="x", pady=(0, 6))
+        tk.Label(fr, text=testo, font=font(16, True), fg=TXT, bg=bg).pack(side="left")
+        if extra:
+            tk.Label(fr, text=extra, font=fm(11), fg=SUB, bg=bg).pack(side="right")
+        return fr
+
+
+    class Intest(tk.Canvas):
+        """Riga di intestazione di tabella. cols: [(x, testo)]; x < 0 = allineato a destra a w+x."""
+        def __init__(self, master, cols):
+            super().__init__(master, height=30, bg=HDR, highlightthickness=0)
+            self.cols = cols
+            self.bind("<Configure>", lambda e: self.ridisegna())
+
+        def ridisegna(self):
+            self.delete("all")
+            w = max(self.winfo_width(), 60)
+            for x, tx in self.cols:
+                if x >= 0:
+                    self.create_text(x, 15, text=tx, font=font(12, True), fill=TXT, anchor="w")
+                else:
+                    self.create_text(w + x, 15, text=tx, font=font(12, True), fill=TXT, anchor="e")
+            self.create_line(0, 29, w, 29, fill=LINE)
+
+
+    class RigaT(tk.Canvas):
+        """Riga di tabella: sfondo piatto, filetto sotto, evidenziata al passaggio e alla selezione. disegna(canvas, w, h) scrive il contenuto."""
+        def __init__(self, master, altezza, disegna, scegli=None, doppio=None, cursore="hand2"):
+            super().__init__(master, height=altezza, bg=BG, highlightthickness=0, cursor=cursore)
+            self.h, self.dis, self.sel, self.sopra = altezza, disegna, False, False
+            self.bind("<Configure>", lambda e: self.ridisegna())
+            if scegli:
+                self.bind("<Enter>", lambda e: self._ov(True))
+                self.bind("<Leave>", lambda e: self._ov(False))
+                self.bind("<Button-1>", lambda e: scegli(self))
+            if doppio:
+                self.bind("<Double-Button-1>", lambda e: doppio(self))
+
+        def _ov(self, v):
+            self.sopra = v
+            self.ridisegna()
+
+        def imposta(self, sel):
+            self.sel = sel
+            self.ridisegna()
+
+        def ridisegna(self):
+            self.delete("all")
+            w = max(self.winfo_width(), 60)
+            self.create_rectangle(0, 0, w, self.h, fill=SELE if self.sel else (HOV if self.sopra else BG), outline="")
+            self.create_line(0, self.h - 1, w, self.h - 1, fill=LINE2)
+            self.dis(self, w, self.h)
+
+
+    def spunta(c, cx, cy, col="#000000", sp=2):
+        c.create_line(cx - 4, cy, cx - 1, cy + 3, cx + 5, cy - 4, fill=col, width=sp, capstyle="round", joinstyle="round")
+
+
+    nome = {"it": "Italiano", "en": "English", "es": "Español"}
+    r = finestra(t("Lingua", "Language", "Idioma"), 480, 440)
+    testata(r, t("Lingua", "Language", "Idioma"), "maginat-lingua · " + t("%d lingue", "%d languages", "%d idiomas") % len(nome))
+    sel = {"v": lingua()}
+    corpo = tk.Frame(r, bg=BG)
+    corpo.pack(fill="both", expand=True, padx=20, pady=14)
+    titolo_sez(corpo, t("Lingua di Maginat", "Maginat language", "Idioma de Maginat"), t("scegli una riga", "pick a row", "elige una fila"))
+    box = tk.Frame(corpo, bg=BG, highlightthickness=1, highlightbackground=LINE)
+    box.pack(fill="x")
+    Intest(box, [(12, t("Codice", "Code", "Código")), (110, t("Lingua", "Language", "Idioma"))]).pack(fill="x")
+    righe = {}
+
+    def scegli(k):
+        sel["v"] = k
+        for kk, rg in righe.items():
+            rg.imposta(kk == k)
+
+    for k in ("it", "en", "es"):
+        def disegna(c, w, h, k=k):
+            c.create_text(12, h // 2, text=k, font=fm(13, True), fill=TXT, anchor="w")
+            c.create_text(110, h // 2, text=nome[k], font=font(15, True), fill=TXT, anchor="w")
+            if righe[k].sel:
+                spunta(c, w - 26, h // 2, VERDE, 3)
+        rg = RigaT(box, 52, disegna, lambda rr, k=k: scegli(k))
+        rg.sel = k == sel["v"]
+        rg.pack(fill="x")
+        righe[k] = rg
+    tk.Label(corpo, text=t("Dopo aver applicato, esci dalla sessione e rientra per vedere la nuova lingua.",
+                           "After applying, log out and log in again to see the new language.",
+                           "Tras aplicar, cierra la sesión y vuelve a entrar para ver el nuevo idioma."),
+             font=font(12), fg=SUB, bg=BG, justify="left", wraplength=420).pack(anchor="w", pady=(12, 0))
+
+    def applica():
+        ris = salva(sel["v"], r)
+        if ris is None:
+            return
+        if ris:
+            dialogo(r, t("Lingua", "Language", "Idioma"),
+                    t("Fatto. Esci dalla sessione e rientra per applicare la nuova lingua.",
+                      "Done. Log out and log in again to apply the new language.",
+                      "Hecho. Cierra la sesión y vuelve a entrar para aplicar el nuevo idioma."), [("OK", 1, "pieno")], "ok")
+            r.destroy()
+        else:
+            dialogo(r, t("Lingua", "Language", "Idioma"),
+                    t("Password errata o errore.", "Wrong password or error.", "Contraseña incorrecta o error."), [("OK", 1, "pieno")], "errore")
+    barra_bottoni(r, [(t("Annulla", "Cancel", "Cancelar"), r.destroy, "bordo"), (t("Applica", "Apply", "Aplicar"), applica, "pieno")])
+    r.mainloop()
+
+
+main()

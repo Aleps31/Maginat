@@ -1,0 +1,147 @@
+#!/usr/bin/python3
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+# maginat-usb-scrivi: scrive un'immagine ISO su una chiavetta USB (come dd, con controlli di sicurezza e verifica).
+# Uso (root): maginat-usb-scrivi FILE.iso /dev/sdX [--no-verifica]
+# Scrive righe di avanzamento: "S <fase> <fatto> <totale>" (fase: scrivo|verifico), poi "FINE" oppure "ERRORE <codice>".
+# Codici: rifiutato (disco non ammesso), iso, spazio, scrittura, verifica, permessi.
+import os, sys, json, subprocess, fcntl
+
+PROVA = os.environ.get("MAGINAT_USB_PROVA") == "1"   # solo per i test: accetta un file normale al posto del disco
+BLOCCO = 4 * 1024 * 1024
+DIR_CRITICHE = ("/", "/boot", "/boot/efi", "/home", "/usr", "/var", "/etc", "/opt")
+PREFISSI_CRITICI = ("/run/live", "/run/initramfs", "/cdrom", "/run/media/live", "/lib/live", "/run/maginat", "/run/medium")
+
+
+def fine(codice=None):
+    if codice:
+        print("ERRORE %s" % codice, flush=True)
+        sys.exit(1)
+    print("FINE", flush=True)
+    sys.exit(0)
+
+
+def monta():
+    m = []
+    try:
+        for r in open("/proc/self/mounts"):
+            p = r.split()
+            if len(p) >= 2 and p[0].startswith("/dev/"):
+                m.append((os.path.realpath(p[0]), p[1].replace("\\040", " ")))
+    except OSError:
+        pass
+    return m
+
+
+def disco_ammesso(dev):
+    """True solo per un intero disco USB/rimovibile, non di sistema, non montato su cartelle critiche."""
+    if PROVA and os.path.isfile(dev):
+        return True
+    try:
+        out = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,TRAN,RM,SIZE", dev], capture_output=True, text=True, timeout=20).stdout
+        d = json.loads(out)["blockdevices"][0]
+    except Exception:
+        return False
+    if d.get("type") != "disk":
+        return False
+    if not (d.get("tran") == "usb" or str(d.get("rm")) in ("1", "True", "true")):
+        return False
+    if int(d.get("size") or 0) <= 0:
+        return False
+    real = os.path.realpath(dev)
+    for src, dst in monta():
+        if src == real or src.startswith(real):
+            if dst in DIR_CRITICHE or any(dst.startswith(p) for p in PREFISSI_CRITICI):
+                return False
+    return True
+
+
+def smonta(dev):
+    real = os.path.realpath(dev)
+    for src, dst in monta():
+        if src.startswith(real):
+            subprocess.run(["umount", dst], capture_output=True)
+
+
+def dimensione(path):
+    if os.path.isfile(path):
+        return os.path.getsize(path)
+    with open(path, "rb") as f:
+        return f.seek(0, 2)
+
+
+def main():
+    a = [x for x in sys.argv[1:] if not x.startswith("--")]
+    verifica = "--no-verifica" not in sys.argv
+    if len(a) != 2:
+        fine("rifiutato")
+    iso, dev = a
+    if os.geteuid() != 0 and not PROVA:
+        fine("permessi")
+    if not os.path.isfile(iso) or not os.access(iso, os.R_OK):
+        fine("iso")
+    tot = os.path.getsize(iso)
+    if tot < 1024 * 1024:
+        fine("iso")
+    if not disco_ammesso(dev):
+        fine("rifiutato")
+    if dimensione(dev) < tot:
+        fine("spazio")
+    if not PROVA:
+        smonta(dev)
+    try:
+        fi = open(iso, "rb")
+        fo = os.open(dev, os.O_WRONLY | (0 if PROVA else os.O_EXCL))
+    except OSError:
+        fine("permessi")
+    fatto = 0
+    ultimo = 0
+    try:
+        while True:
+            buf = fi.read(BLOCCO)
+            if not buf:
+                break
+            os.write(fo, buf)
+            fatto += len(buf)
+            if fatto - ultimo >= 32 * 1024 * 1024:
+                os.fdatasync(fo)
+                ultimo = fatto
+                print("S scrivo %d %d" % (fatto, tot), flush=True)
+        os.fdatasync(fo)
+        print("S scrivo %d %d" % (tot, tot), flush=True)
+    except OSError:
+        fine("scrittura")
+    finally:
+        os.close(fo)
+        fi.close()
+    if not PROVA:
+        try:
+            with open(dev, "rb") as fd:
+                fcntl.ioctl(fd, 0x125F)   # BLKRRPART: rilegge la tabella delle partizioni
+        except OSError:
+            pass
+    subprocess.run(["sync"])
+    if verifica:
+        try:
+            with open("/proc/sys/vm/drop_caches", "w") as f:
+                f.write("3\n")
+        except OSError:
+            pass
+        n = 0
+        ultimo = 0
+        with open(iso, "rb") as f1, open(dev, "rb") as f2:
+            while n < tot:
+                b1 = f1.read(BLOCCO)
+                if not b1:
+                    break
+                b2 = f2.read(len(b1))
+                if b1 != b2:
+                    fine("verifica")
+                n += len(b1)
+                if n - ultimo >= 32 * 1024 * 1024:
+                    ultimo = n
+                    print("S verifico %d %d" % (n, tot), flush=True)
+        print("S verifico %d %d" % (tot, tot), flush=True)
+    fine()
+
+
+main()

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Maginat: avvia nm-applet con l'icona nascosta (l'icona di rete e' nella barra: maginat-rete)
+LIB=/usr/lib/maginat/libmaginat-senza-tray.so
+[ -f "$LIB" ] && export LD_PRELOAD="$LIB${LD_PRELOAD:+ $LD_PRELOAD}"
+exec nm-applet "$@"

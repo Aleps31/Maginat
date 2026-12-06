@@ -1,0 +1,13 @@
+[Desktop Entry]
+NoDisplay=true
+Type=Application
+Name=Fingerprint reader
+Name[it]=Lettore di impronte
+Name[es]=Lector de huellas
+Comment=Enroll fingerprints and turn on fingerprint login
+Comment[it]=Registra le impronte e attiva l'accesso con impronta
+Comment[es]=Registra huellas y activa el acceso con huella
+Exec=maginat-impronte
+Icon=maginat-impronte
+Terminal=false
+Categories=System;Settings;

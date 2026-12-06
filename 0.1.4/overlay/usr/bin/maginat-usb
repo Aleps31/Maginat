@@ -1,0 +1,458 @@
+#!/usr/bin/python3
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+# Stile tecnico piatto (come il Negozio).
+# Maginat USB: scrive un'immagine ISO su una chiavetta USB. Solo chiavette: i dischi interni non compaiono mai.
+import os, sys, json, shutil, subprocess, threading, queue, time
+sys.path.insert(0, "/usr/share/maginat")
+import tkinter as tk
+from tkinter import filedialog
+import maginat_ui
+getattr(maginat_ui, "stile_nero", lambda: None)()  # Liberation Serif, testi neri
+from maginat_ui import *
+
+# ---- stile tecnico piatto (lo stesso del Negozio): fascia grigio-azzurra, tabelle a righe sottili, identificatori in DejaVu Sans Mono
+from tkinter import font as tkfont
+MONO = "DejaVu Sans Mono"
+SELE = "#dfe8f8"
+HOV = "#eef3fb"
+_fm = {}
+
+
+def fm(px, bold=False):
+    k = (px, bold)
+    if k not in _fm:
+        _fm[k] = tkfont.Font(family=MONO, size=-px, weight="bold" if bold else "normal")
+    return _fm[k]
+
+
+def testata(parent, titolo, sotto):
+    hd = tk.Frame(parent, bg=HDR)
+    hd.pack(fill="x")
+    img = immagine("logo-40.png")
+    if img:
+        hd._img = img
+        tk.Label(hd, image=img, bg=HDR).pack(side="left", padx=(16, 10), pady=10)
+    col = tk.Frame(hd, bg=HDR)
+    col.pack(side="left", pady=10)
+    tk.Label(col, text=titolo, font=font(18, True), fg=TXT, bg=HDR).pack(anchor="w")
+    tk.Label(col, text=sotto, font=fm(11), fg=SUB, bg=HDR).pack(anchor="w", pady=(1, 0))
+    tk.Frame(parent, bg=LINE, height=1).pack(fill="x")
+    return hd
+
+
+def titolo_sez(parent, testo, extra=None, bg=BG):
+    fr = tk.Frame(parent, bg=bg)
+    fr.pack(fill="x", pady=(0, 6))
+    tk.Label(fr, text=testo, font=font(16, True), fg=TXT, bg=bg).pack(side="left")
+    if extra:
+        tk.Label(fr, text=extra, font=fm(11), fg=SUB, bg=bg).pack(side="right")
+    return fr
+
+
+class Intest(tk.Canvas):
+    """Riga di intestazione di tabella. cols: [(x, testo)]; x < 0 = allineato a destra a w+x."""
+    def __init__(self, master, cols):
+        super().__init__(master, height=30, bg=HDR, highlightthickness=0)
+        self.cols = cols
+        self.bind("<Configure>", lambda e: self.ridisegna())
+
+    def ridisegna(self):
+        self.delete("all")
+        w = max(self.winfo_width(), 60)
+        for x, tx in self.cols:
+            if x >= 0:
+                self.create_text(x, 15, text=tx, font=font(12, True), fill=TXT, anchor="w")
+            else:
+                self.create_text(w + x, 15, text=tx, font=font(12, True), fill=TXT, anchor="e")
+        self.create_line(0, 29, w, 29, fill=LINE)
+
+
+class RigaT(tk.Canvas):
+    """Riga di tabella: sfondo piatto, filetto sotto, evidenziata al passaggio e alla selezione. disegna(canvas, w, h) scrive il contenuto."""
+    def __init__(self, master, altezza, disegna, scegli=None, doppio=None, cursore="hand2"):
+        super().__init__(master, height=altezza, bg=BG, highlightthickness=0, cursor=cursore)
+        self.h, self.dis, self.sel, self.sopra = altezza, disegna, False, False
+        self.bind("<Configure>", lambda e: self.ridisegna())
+        if scegli:
+            self.bind("<Enter>", lambda e: self._ov(True))
+            self.bind("<Leave>", lambda e: self._ov(False))
+            self.bind("<Button-1>", lambda e: scegli(self))
+        if doppio:
+            self.bind("<Double-Button-1>", lambda e: doppio(self))
+
+    def _ov(self, v):
+        self.sopra = v
+        self.ridisegna()
+
+    def imposta(self, sel):
+        self.sel = sel
+        self.ridisegna()
+
+    def ridisegna(self):
+        self.delete("all")
+        w = max(self.winfo_width(), 60)
+        self.create_rectangle(0, 0, w, self.h, fill=SELE if self.sel else (HOV if self.sopra else BG), outline="")
+        self.create_line(0, self.h - 1, w, self.h - 1, fill=LINE2)
+        self.dis(self, w, self.h)
+
+
+def spunta(c, cx, cy, col="#000000", sp=2):
+    c.create_line(cx - 4, cy, cx - 1, cy + 3, cx + 5, cy - 4, fill=col, width=sp, capstyle="round", joinstyle="round")
+
+
+HELPER = os.environ.get("MAGINAT_USB_HELPER", "/usr/sbin/maginat-usb-scrivi")
+PROVA = os.environ.get("MAGINAT_USB_PROVA") == "1"
+DIR_CRITICHE = ("/", "/boot", "/boot/efi", "/home", "/usr", "/var", "/etc", "/opt")
+PREFISSI_CRITICI = ("/run/live", "/run/initramfs", "/cdrom", "/run/media/live", "/lib/live", "/run/maginat", "/run/medium")
+
+st = {"iso": None, "dev": None, "righe": [], "lavoro": False, "proc": None}
+
+
+def dimensione_testo(n):
+    for u, d in (("GB", 1e9), ("MB", 1e6), ("KB", 1e3)):
+        if n >= d:
+            v = n / d
+            s = ("%.1f" % v) if v < 100 else ("%.0f" % v)
+            return (s.replace(".", ",") if LG in ("it", "es") else s) + " " + u
+    return "%d B" % n
+
+
+def dischi():
+    """Elenco delle sole chiavette/dischi rimovibili non di sistema."""
+    if PROVA:
+        p = os.environ.get("MAGINAT_USB_DISCO", "")
+        return [{"path": p, "nome": "Chiavetta di prova", "size": os.path.getsize(p)}] if p and os.path.exists(p) else []
+    try:
+        o = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,TRAN,RM,SIZE,MODEL,VENDOR"], capture_output=True, text=True, timeout=20).stdout
+        dd = json.loads(o)["blockdevices"]
+    except Exception:
+        return []
+    monti = []
+    try:
+        for r in open("/proc/self/mounts"):
+            p = r.split()
+            if len(p) >= 2 and p[0].startswith("/dev/"):
+                monti.append((os.path.realpath(p[0]), p[1]))
+    except OSError:
+        pass
+    out = []
+    for d in dd:
+        if d.get("type") != "disk":
+            continue
+        if not (d.get("tran") == "usb" or str(d.get("rm")) in ("1", "True", "true")):
+            continue
+        size = int(d.get("size") or 0)
+        if size <= 0:
+            continue
+        real = os.path.realpath(d["path"])
+        if any(s.startswith(real) and (m in DIR_CRITICHE or any(m.startswith(x) for x in PREFISSI_CRITICI)) for s, m in monti):
+            continue
+        nome = ((d.get("vendor") or "").strip() + " " + (d.get("model") or "").strip()).strip() or t("Chiavetta USB", "USB drive", "Memoria USB")
+        out.append({"path": d["path"], "nome": nome, "size": size})
+    return out
+
+
+def scegli_iso(r):
+    f = ""
+    if shutil.which("yad") and os.environ.get("DISPLAY"):
+        try:
+            f = subprocess.run(["yad", "--file", "--center", "--title=" + t("Scegli l'immagine ISO", "Choose the ISO image", "Elige la imagen ISO"),
+                                "--width=720", "--height=480", "--filename=" + os.path.expanduser("~") + "/",
+                                "--file-filter=ISO | *.iso *.ISO *.img *.IMG"], capture_output=True, text=True).stdout.strip().split("|")[0]
+        except OSError:
+            f = ""
+    else:
+        f = filedialog.askopenfilename(parent=r, title=t("Scegli l'immagine ISO", "Choose the ISO image", "Elige la imagen ISO"),
+                                       filetypes=[("ISO", "*.iso *.ISO *.img *.IMG"), ("*", "*")])
+    return f if f and os.path.isfile(f) else None
+
+
+def messaggio_errore(cod):
+    return {
+        "rifiutato": t("Questo disco non può essere usato: per sicurezza l'app scrive solo su chiavette USB che non contengono il sistema.",
+                       "This disk can't be used: for safety the app only writes to USB drives that don't hold the running system.",
+                       "Este disco no se puede usar: por seguridad la app solo escribe en memorias USB que no contienen el sistema."),
+        "iso": t("Il file ISO non è leggibile o è troppo piccolo.", "The ISO file can't be read or is too small.", "El archivo ISO no se puede leer o es demasiado pequeño."),
+        "spazio": t("La chiavetta è troppo piccola per questa immagine.", "The drive is too small for this image.", "La memoria es demasiado pequeña para esta imagen."),
+        "scrittura": t("Errore durante la scrittura. La chiavetta potrebbe essere difettosa o essere stata estratta.", "Error while writing. The drive may be faulty or was unplugged.", "Error al escribir. La memoria puede estar defectuosa o se retiró."),
+        "verifica": t("La verifica ha trovato differenze: la chiavetta non è stata scritta bene. Riprova, o usa un'altra chiavetta.", "Verification found differences: the drive was not written correctly. Try again or use another drive.", "La verificación encontró diferencias: la memoria no se escribió bien. Inténtalo de nuevo o usa otra."),
+        "permessi": t("Servono i permessi di amministratore (password non inserita o errata).", "Administrator rights are needed (password not entered or wrong).", "Hacen falta permisos de administrador (contraseña no introducida o incorrecta)."),
+    }.get(cod, t("Operazione non riuscita.", "The operation failed.", "La operación falló."))
+
+
+def main():
+    r = finestra("Maginat USB", 660, 600, True)
+    r.minsize(580, 560)
+    testata(r, "Maginat USB", t("ISO → chiavetta · verifica sempre attiva", "ISO → USB drive · verification always on", "ISO → memoria USB · verificación siempre activa"))
+    verifica = tk.BooleanVar(value=True)  # la verifica e' sempre attiva
+    barra = piede(r)
+    corpo = tk.Frame(r, bg=BG)
+    corpo.pack(fill="both", expand=True)
+    bt_chiudi = Bottone(barra, t("Chiudi", "Close", "Cerrar"), r.destroy, "bordo", larghezza=110, sfondo=FT)
+    bt_scrivi = Bottone(barra, t("Scrivi sulla chiavetta", "Write to the drive", "Escribir en la memoria"), None, "pieno", sfondo=FT)
+    bt_scrivi.pack(side="right", padx=(8, 20), pady=12)
+    bt_chiudi.pack(side="right", padx=(8, 0), pady=12)
+
+    # ---- vista di scelta ----
+    vista = tk.Frame(corpo, bg=BG)
+    vista.pack(fill="both", expand=True, padx=20, pady=14)
+
+    titolo_sez(vista, t("File ISO", "ISO file", "Archivo ISO"), ".iso · .img")
+    c1 = tk.Frame(vista, bg=LINE, padx=1, pady=1)
+    c1.pack(fill="x", pady=(0, 14))
+    in1 = tk.Frame(c1, bg=BG)
+    in1.pack(fill="x")
+    kv = tk.Frame(in1, bg=BG)
+    kv.pack(side="left", fill="x", expand=True, padx=14, pady=10)
+    chiavi = (t("File", "File", "Archivo"), t("Dimensione", "Size", "Tamaño"), t("Cartella", "Folder", "Carpeta"))
+    vals = []
+    for i, k in enumerate(chiavi):
+        tk.Label(kv, text=k, font=font(13, True), fg=TXT, bg=BG, anchor="w", width=11).grid(row=i, column=0, sticky="w", pady=1)
+        lv = tk.Label(kv, text="—", font=fm(12), fg=TXT, bg=BG, anchor="w", justify="left")
+        lv.grid(row=i, column=1, sticky="w", pady=1)
+        vals.append(lv)
+    vals[0].config(text=t("nessun file scelto", "no file chosen", "ningún archivo elegido"), fg=SUB)
+
+    titolo_sez(vista, t("Chiavetta USB", "USB drive", "Memoria USB"), t("solo dischi rimovibili", "removable drives only", "solo discos extraíbles"))
+    c2 = tk.Frame(vista, bg=LINE, padx=1, pady=1)
+    c2.pack(fill="both", expand=True, pady=(0, 10))
+    Intest(c2, [(12, t("Dispositivo", "Device", "Dispositivo")), (150, t("Nome", "Name", "Nombre")), (-52, t("Capacità", "Capacity", "Capacidad"))]).pack(fill="x")
+    lista = tk.Frame(c2, bg=BG)
+    lista.pack(fill="both", expand=True)
+
+    tk.Label(vista, text=t("Attenzione: tutto il contenuto della chiavetta sarà cancellato.", "Warning: everything on the drive will be erased.", "Atención: se borrará todo el contenido de la memoria."),
+             font=font(13, True), fg=TXT, bg=BG, anchor="w").pack(fill="x", pady=(2, 0))
+
+    def aggiorna_bottone():
+        ok = bool(st["iso"]) and bool(st["dev"])
+        bt_scrivi.imposta(attivo=ok)
+
+    def seleziona(d):
+        st["dev"] = d
+        disegna_lista()
+        aggiorna_bottone()
+
+    def disegna_lista():
+        for w in lista.winfo_children():
+            w.destroy()
+        if not st["righe"]:
+            tk.Label(lista, text=t("Inserisci una chiavetta USB.\nSe l'hai già inserita, aspetta qualche secondo.", "Plug in a USB drive.\nIf you already did, wait a few seconds.",
+                                   "Conecta una memoria USB.\nSi ya lo hiciste, espera unos segundos."),
+                     font=font(13), fg=SUB, bg=BG, justify="center").pack(expand=True, pady=30)
+            return
+        isosize = os.path.getsize(st["iso"]) if st["iso"] else 0
+        for d in st["righe"]:
+            troppo = bool(isosize and d["size"] < isosize)
+            sel = st["dev"] is not None and st["dev"]["path"] == d["path"]
+
+            def disegna(c, w, h, d=d, troppo=troppo, sel=sel):
+                col = SUB if troppo else TXT
+                c.create_text(12, h // 2, text=d["path"], font=fm(12, True), fill=col, anchor="w")
+                if troppo:
+                    c.create_text(150, 16, text=d["nome"], font=font(14, True), fill=col, anchor="w")
+                    c.create_text(150, 35, text=t("troppo piccola per questa ISO", "too small for this ISO", "demasiado pequeña para esta ISO"), font=fm(11), fill=SUB, anchor="w")
+                else:
+                    c.create_text(150, h // 2, text=d["nome"], font=font(14, True), fill=col, anchor="w")
+                c.create_text(w - 52, h // 2, text=dimensione_testo(d["size"]), font=fm(12), fill=col, anchor="e")
+                if sel:
+                    spunta(c, w - 26, h // 2, VERDE, 3)
+            rg = RigaT(lista, 50, disegna, None if troppo else (lambda rr, d=d: seleziona(d)), cursore="arrow" if troppo else "hand2")
+            rg.sel = sel
+            rg.pack(fill="x")
+
+    def scelto_iso():
+        f = scegli_iso(r)
+        if f:
+            imposta_iso(f)
+
+    def imposta_iso(f):
+        st["iso"] = f
+        vals[0].config(text=os.path.basename(f), fg=TXT)
+        vals[1].config(text=dimensione_testo(os.path.getsize(f)))
+        vals[2].config(text=os.path.dirname(f))
+        if st["dev"] and st["dev"]["size"] < os.path.getsize(f):
+            st["dev"] = None
+        disegna_lista()
+        aggiorna_bottone()
+
+    Bottone(in1, t("Scegli file…", "Choose file…", "Elegir archivo…"), scelto_iso, "bordo").pack(side="right", padx=14, pady=12)
+
+    def controlla_dischi():
+        if st["lavoro"]:
+            return
+        nuovi = dischi()
+        if [x["path"] for x in nuovi] != [x["path"] for x in st["righe"]]:
+            st["righe"] = nuovi
+            if st["dev"] and st["dev"]["path"] not in [x["path"] for x in nuovi]:
+                st["dev"] = None
+            disegna_lista()
+            aggiorna_bottone()
+        r.after(2500, controlla_dischi)
+
+    # ---- vista di scrittura ----
+    def avvia():
+        d, iso = st["dev"], st["iso"]
+        if not d or not iso:
+            return
+        if not (PROVA and os.environ.get("MAGINAT_USB_SI")) and dialogo(r, "Maginat USB", t("Scrivere «%s» su «%s» (%s, %s)?\n\nTutto il contenuto della chiavetta verrà cancellato e non si potrà recuperare.",
+                                       "Write “%s” to “%s” (%s, %s)?\n\nEverything on the drive will be erased and can't be recovered.",
+                                       "¿Escribir «%s» en «%s» (%s, %s)?\n\nSe borrará todo el contenido de la memoria y no se podrá recuperar.") %
+                   (os.path.basename(iso), d["nome"], dimensione_testo(d["size"]), d["path"]),
+                   [(t("Annulla", "Cancel", "Cancelar"), 0, "bordo"), (t("Scrivi", "Write", "Escribir"), 1, "pieno")], "avviso", 480) != 1:
+            return
+        st["lavoro"] = True
+        vista.pack_forget()
+        bt_scrivi.pack_forget()
+        bt_chiudi.pack_forget(); bt_chiudi.pack(side="right", padx=(8, 20), pady=12)
+        bt_chiudi.imposta(testo=t("Interrompi", "Stop", "Detener"))
+        bt_chiudi.cmd = interrompi
+        lav = tk.Frame(corpo, bg=BG)
+        lav.pack(fill="both", expand=True, padx=20, pady=14)
+        titolo_sez(lav, t("Scrittura in corso", "Writing", "Escritura en curso"), d["path"])
+        cb = tk.Frame(lav, bg=LINE, padx=1, pady=1)
+        cb.pack(fill="x", pady=(0, 14))
+        ib = tk.Frame(cb, bg=BG)
+        ib.pack(fill="x")
+        kv2 = tk.Frame(ib, bg=BG)
+        kv2.pack(fill="x", padx=14, pady=10)
+        v2 = {}
+        for i, (k, val) in enumerate(((t("Immagine", "Image", "Imagen"), os.path.basename(iso)), (t("Destinazione", "Target", "Destino"), d["nome"] + "  " + d["path"]),
+                                      (t("Fase", "Phase", "Fase"), "—"), (t("Avanzamento", "Progress", "Avance"), "—"), (t("Velocità", "Speed", "Velocidad"), "—"), (t("Tempo rimasto", "Time left", "Tiempo restante"), "—"))):
+            tk.Label(kv2, text=k, font=font(13, True), fg=TXT, bg=BG, anchor="w", width=14).grid(row=i, column=0, sticky="w", pady=1)
+            lv = tk.Label(kv2, text=val, font=fm(12), fg=TXT, bg=BG, anchor="w")
+            lv.grid(row=i, column=1, sticky="w", pady=1)
+            v2[k] = lv
+        cv = tk.Canvas(lav, height=16, bg=BG, highlightthickness=0)
+        cv.pack(fill="x", pady=(0, 10))
+        tk.Label(lav, text=t("Non estrarre la chiavetta finché non compare «Fatto».", "Don't unplug the drive until “Done” appears.", "No retires la memoria hasta que aparezca «Listo»."),
+                 font=font(13), fg=TXT, bg=BG, anchor="w").pack(fill="x")
+        k_fase, k_av, k_vel, k_res = t("Fase", "Phase", "Fase"), t("Avanzamento", "Progress", "Avance"), t("Velocità", "Speed", "Velocidad"), t("Tempo rimasto", "Time left", "Tiempo restante")
+        stato = {"pct": 0.0}
+
+        def barra_disegna():
+            cv.delete("all")
+            w = max(cv.winfo_width(), 100)
+            cv.create_rectangle(0, 1, w - 1, 15, fill="#e6ebf3", outline=LINE)
+            if stato["pct"] > 0:
+                cv.create_rectangle(0, 1, max(2, (w - 1) * stato["pct"] / 100.0), 15, fill=BLU, outline=BLU)
+        cv.bind("<Configure>", lambda e: barra_disegna())
+        q = queue.Queue()
+        cmd = [HELPER, iso, d["path"]] + ([] if verifica.get() else ["--no-verifica"])
+        env = dict(os.environ)
+        if PROVA:
+            cmd = [sys.executable] + cmd
+        elif os.geteuid() != 0:
+            cmd = ["sudo", "-A"] + cmd
+            env["SUDO_ASKPASS"] = "/usr/bin/maginat-askpass"
+        try:
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, env=env, start_new_session=True)
+        except OSError:
+            p = None
+        st["proc"] = p
+
+        def lettore():
+            if not p:
+                q.put(("fine", 127, "permessi"))
+                return
+            err = None
+            for riga in p.stdout:
+                riga = riga.strip()
+                if riga.startswith("S "):
+                    q.put(("s", riga))
+                elif riga.startswith("ERRORE"):
+                    err = riga.split()[-1]
+            p.wait()
+            q.put(("fine", p.returncode, err))
+        threading.Thread(target=lettore, daemon=True).start()
+        inizio = {"t": time.time(), "fase": None}
+
+        def poll():
+            fatto_fine = None
+            try:
+                while True:
+                    m = q.get_nowait()
+                    if m[0] == "s":
+                        _, ph, a, b = m[1].split()
+                        a, b = int(a), int(b)
+                        if inizio["fase"] != ph:
+                            inizio["fase"] = ph
+                            inizio["t"] = time.time()
+                        stato["pct"] = 100.0 * a / b if b else 0
+                        el = max(time.time() - inizio["t"], 0.5)
+                        vel = a / el
+                        mancano = (b - a) / vel if vel > 0 else 0
+                        v2[k_fase].config(text=t("scrittura", "writing", "escritura") if ph == "scrivo" else t("verifica", "verifying", "verificación"))
+                        v2[k_av].config(text="%d%%   %s / %s" % (stato["pct"], dimensione_testo(a), dimensione_testo(b)))
+                        v2[k_vel].config(text="%s/s" % dimensione_testo(vel))
+                        v2[k_res].config(text=t("circa %d min %02d s", "about %d min %02d s", "unos %d min %02d s") % (mancano // 60, mancano % 60))
+                        barra_disegna()
+                    else:
+                        fatto_fine = m
+            except queue.Empty:
+                pass
+            if fatto_fine:
+                termina(lav, fatto_fine)
+            else:
+                r.after(150, poll)
+        r.after(150, poll)
+
+    def interrompi():
+        p = st["proc"]
+        if st["lavoro"] and p and p.poll() is None:
+            if dialogo(r, "Maginat USB", t("Interrompere la scrittura?\n\nLa chiavetta resterà inutilizzabile finché non la riscrivi.", "Stop writing?\n\nThe drive will be unusable until you write it again.",
+                                           "¿Detener la escritura?\n\nLa memoria quedará inutilizable hasta que la vuelvas a escribir."),
+                       [(t("Continua", "Continue", "Continuar"), 0, "bordo"), (t("Interrompi", "Stop", "Detener"), 1, "pieno")], "avviso") == 1:
+                try:
+                    os.killpg(p.pid, 15)
+                except OSError:
+                    pass
+        else:
+            r.destroy()
+
+    def termina(lav, m):
+        _, rc, err = m
+        st["lavoro"] = False
+        st["proc"] = None
+        lav.destroy()
+        bt_chiudi.imposta(testo=t("Chiudi", "Close", "Cerrar"))
+        bt_chiudi.cmd = r.destroy
+        ok = rc == 0 and not err
+        fin = tk.Frame(corpo, bg=BG)
+        fin.pack(fill="both", expand=True, padx=20, pady=14)
+        titolo_sez(fin, t("Esito", "Result", "Resultado"), "exit %d" % rc)
+        col = VERDE if ok else "#d33a3a"
+        bx = tk.Frame(fin, bg=LINE, padx=1, pady=1)
+        bx.pack(fill="x")
+        inn = tk.Frame(bx, bg=BG)
+        inn.pack(fill="x")
+        tk.Frame(inn, bg=col, width=5).pack(side="left", fill="y")
+        tx = tk.Frame(inn, bg=BG)
+        tx.pack(side="left", fill="x", expand=True, padx=16, pady=14)
+        tk.Label(tx, text=t("Fatto", "Done", "Listo") if ok else t("Non è andata a buon fine", "It didn't work", "No ha funcionado"), font=font(18, True), fg=TXT, bg=BG, anchor="w").pack(fill="x")
+        tk.Label(tx, text=(t("La chiavetta è pronta. Puoi estrarla in sicurezza.\nPer usarla: riavvia il PC e scegli la chiavetta dal menu di avvio.",
+                             "The drive is ready. You can safely remove it.\nTo use it: restart the PC and pick the drive in the boot menu.",
+                             "La memoria está lista. Puedes retirarla con seguridad.\nPara usarla: reinicia el PC y elige la memoria en el menú de arranque.")
+                            if ok else messaggio_errore(err)), font=font(13), fg=TXT, bg=BG, justify="left", anchor="w", wraplength=520).pack(fill="x", pady=(6, 0))
+        Bottone(fin, t("Scrivi un'altra chiavetta", "Write another drive", "Escribir otra memoria"), lambda: ricomincia(fin), "bordo").pack(anchor="w", pady=18)
+
+    def ricomincia(fin):
+        fin.destroy()
+        st["dev"] = None
+        vista.pack(fill="both", expand=True, padx=20, pady=14)
+        bt_scrivi.pack(side="right", padx=(8, 20), pady=12)
+        bt_chiudi.pack_forget(); bt_chiudi.pack(side="right", padx=(8, 0), pady=12)
+        st["righe"] = []
+        disegna_lista(); aggiorna_bottone(); controlla_dischi()
+
+    bt_scrivi.cmd = avvia
+    bt_scrivi.imposta(attivo=False)
+    if len(sys.argv) > 1 and os.path.isfile(sys.argv[1]):
+        imposta_iso(os.path.abspath(sys.argv[1]))
+    disegna_lista()
+    controlla_dischi()
+    if os.environ.get("MAGINAT_USB_TEST"):
+        exec(os.environ["MAGINAT_USB_TEST"], {"r": r, "st": st, "avvia": avvia, "seleziona": seleziona, "imposta_iso": imposta_iso, "tk": tk})
+    r.mainloop()
+
+
+main()

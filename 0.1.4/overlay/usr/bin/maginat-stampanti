@@ -1,0 +1,92 @@
+#!/bin/bash
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+. /usr/share/maginat/i18n.sh
+Y() { yad --center --window-icon=/usr/share/pixmaps/maginat.png --title="$(t 'Printers')" "$@"; }
+if ! LC_ALL=C lpstat -r 2>&1 | grep -q 'is running'; then
+  Y --text="$(t 'The print service is not running.')" --button="$(t 'Close'):0"
+  exit 1
+fi
+
+# lpinfo -l -v  ->  campi di un dispositivo (uri, info, make-and-model, device-id)
+devfield() {  # $1=uri $2=campo
+  LC_ALL=C lpinfo -l -v 2>/dev/null | awk -v u="$1" -v f="$2" '
+    /^Device:/ { on = ($0 == "Device: uri = " u) ; next }
+    on && $1 == f { sub(/^[^=]*= ?/, ""); print; exit }'
+}
+# elenco driver: "nome<TAB>descrizione"
+lista_driver() {  # $1=device-id $2=make-and-model (vuoti = tutti)
+  if [ -n "$1$2" ]; then
+    LC_ALL=C lpinfo -m --device-id "$1" --make-and-model "$2" 2>/dev/null
+  else
+    LC_ALL=C lpinfo -m 2>/dev/null
+  fi | awk '{ n = $1; $1 = ""; sub(/^ /, ""); print n; print $0 }'
+}
+scegli_driver() {  # $1=device-id $2=make-and-model ; stampa il nome del driver
+  local tutti=0 L P rc
+  while true; do
+    if [ $tutti = 1 ]; then L=$(lista_driver "" ""); else L=$(lista_driver "$1" "$2" | head -120); fi
+    if [ $tutti = 0 ]; then
+      P=$(printf '%s\n' "$L" | Y --list --text="$(t 'Choose the driver for your printer (the first one is usually the best)')" --column=Driver --column="$(t 'Driver')" --hide-column=1 --print-column=1 --separator= --width=640 --height=420 --button="$(t 'Cancel'):1" --button="$(t 'Show all drivers'):2" --button="OK:0")
+    else
+      P=$(printf '%s\n' "$L" | Y --list --text="$(t 'All drivers (type to search)')" --column=Driver --column="$(t 'Driver')" --hide-column=1 --print-column=1 --separator= --width=640 --height=460 --button="$(t 'Cancel'):1" --button="OK:0")
+    fi
+    rc=$?
+    if [ $rc -eq 2 ]; then tutti=1; continue; fi
+    [ $rc -eq 0 ] || return 1
+    P=${P%|}
+    [ -n "$P" ] && { printf '%s' "$P"; return 0; }
+    return 1
+  done
+}
+add() {
+  local DEV URI rc N DID MM DRV
+  DEV=$(LC_ALL=C lpinfo -l -v 2>/dev/null | awk '
+    /^Device:/ { if (u != "" && u ~ /:\/\//) { print (i != "" ? i : u); print u } ; u = $4; i = ""; next }
+    $1 == "info" { sub(/^[^=]*= ?/, ""); i = $0 }
+    END { if (u != "" && u ~ /:\/\//) { print (i != "" ? i : u); print u } }')
+  URI=$(printf '%s\n' "$DEV" | Y --list --text="$(t 'Choose the printer')" --column="$(t 'Printer')" --column="$(t 'Address')" --print-column=2 --separator= --width=640 --height=320 --button="$(t 'Cancel'):1" --button="$(t 'Enter address'):2" --button="$(t 'Add printer'):0")
+  rc=$?
+  if [ $rc -eq 2 ]; then
+    URI=$(Y --entry --text="$(t 'Address of the printer (for example ipp://192.168.1.50/ipp/print):')" --width=520) || return
+  elif [ $rc -ne 0 ]; then
+    return
+  fi
+  URI=${URI%|}
+  [ -n "$URI" ] || return
+  N=$(Y --entry --text="$(t 'Name of the printer (letters and numbers only):')" --entry-text=Printer) || return
+  N=${N//[^A-Za-z0-9_]/}
+  [ -n "$N" ] || N=Printer
+  : > /tmp/stampante.err
+  # 1) stampanti di rete moderne: senza driver (IPP Everywhere)
+  case $URI in
+    ipp://*|ipps://*|dnssd://*|http://*|https://*)
+      if lpadmin -p "$N" -E -v "$URI" -m everywhere 2>/tmp/stampante.err && lpadmin -d "$N"; then
+        Y --text="$(t 'Printer added and set as default.')" --button="$(t 'Close'):0"; return
+      fi ;;
+  esac
+  # 2) tutte le altre (USB, socket, lpd...) o se il punto 1 non basta: scelta del driver
+  DID=$(devfield "$URI" device-id); MM=$(devfield "$URI" make-and-model)
+  DRV=$(scegli_driver "$DID" "$MM") || { lpadmin -x "$N" 2>/dev/null; return; }
+  if lpadmin -p "$N" -E -v "$URI" -m "$DRV" 2>>/tmp/stampante.err && lpadmin -d "$N"; then
+    Y --text="$(t 'Printer added and set as default.')" --button="$(t 'Close'):0"
+  else
+    lpadmin -x "$N" 2>/dev/null
+    Y --text="$(t 'Could not add the printer. Your printer may need a driver that Maginat does not include yet.')\n\n<tt>$(head -c 400 /tmp/stampante.err | sed 's/&/\&amp;/g;s/</\&lt;/g')</tt>" --width=520 --button="$(t 'Close'):0"
+  fi
+}
+provaprint() {
+  if Y --text="$(t 'Print the test page now?')" --button="$(t 'Cancel'):1" --button="OK:0"; then
+    lp /usr/share/cups/data/testprint >/dev/null 2>&1
+    Y --text="$(t 'Test page sent to the printer.')" --button="$(t 'Close'):0"
+  fi
+}
+while true; do
+  L=$(lpstat -p -d 2>/dev/null)
+  [ -n "$(lpstat -p 2>/dev/null)" ] || L=$(t 'No printer configured.')
+  Y --text="<b>$(t 'Configured printers:')</b>\n\n$L" --width=480 --button="$(t 'Close'):1" --button="$(t 'Print test page'):2" --button="$(t 'Add printer'):0"
+  case $? in
+    0) add ;;
+    2) provaprint ;;
+    *) exit 0 ;;
+  esac
+done

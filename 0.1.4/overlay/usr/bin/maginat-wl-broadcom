@@ -1,0 +1,77 @@
+#!/bin/bash
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+# maginat-wl-broadcom: attiva o disattiva il driver Wi-Fi proprietario Broadcom (wl)
+# Il modulo wl e' di Broadcom (licenza in /usr/share/licenses/broadcom-wl). Questo script e' GPL-2.0-or-later.
+case "${MAGINAT_LANG:-$LANG}" in it*) L=it;; es*) L=es;; *) L=en;; esac
+t() { case "$L" in it) echo "$1";; es) echo "$3";; *) echo "$2";; esac; }
+CONF=${MAGI_CONF:-/etc/modprobe.d/maginat-wl.conf}
+ME=$(readlink -f "$0")
+if [ "$(id -u)" != 0 ] && [ -z "$MAGI_PROVA" ]; then
+  if command -v sudo >/dev/null 2>&1; then
+    if [ -n "$DISPLAY" ] && [ -x /usr/bin/maginat-askpass ]; then
+      export SUDO_ASKPASS=/usr/bin/maginat-askpass
+      exec sudo -A env DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" LANG="$LANG" MAGINAT_LANG="$MAGINAT_LANG" "$ME" "$@"
+    fi
+    exec sudo env DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" LANG="$LANG" MAGINAT_LANG="$MAGINAT_LANG" "$ME" "$@"
+  fi
+  echo "$(t 'Servono i permessi di amministratore.' 'Administrator rights are needed.' 'Hacen falta permisos de administrador.')"
+  exit 1
+fi
+GUI=0
+[ -n "$DISPLAY" ] && command -v yad >/dev/null 2>&1 && GUI=1
+TIT=$(t 'Driver Wi-Fi Broadcom (wl)' 'Broadcom Wi-Fi driver (wl)' 'Controlador Wi-Fi Broadcom (wl)')
+Y() { yad --center --window-icon=network-wireless --title="$TIT" "$@"; }
+BC="$(t Annulla Cancel Cancelar):1"
+BK="$(t Continua Continue Continuar):0"
+info() {
+  if [ "$GUI" = 1 ]; then Y --image="${2:-dialog-information}" --width=480 --text="$1" --button="OK:0"; else printf '%b\n' "$1"; fi
+}
+chiedi() {
+  if [ "$GUI" = 1 ]; then Y --image=dialog-question --width=480 --text="$1" --button="$BC" --button="$BK"; return $?; fi
+  printf '%b\n' "$1"
+  [ -n "$MAGI_SI" ] && return 0
+  read -p "$(t 'Continuare? [s/N] ' 'Continue? [y/N] ' '¿Continuar? [s/N] ')" r
+  case "$r" in y|Y|s|S|si|sí|yes) return 0;; *) return 1;; esac
+}
+fine() { info "$1" dialog-error; exit 1; }
+
+KV=$(uname -r)
+if [ -z "$MAGI_PROVA" ]; then
+  WL=$(modinfo -k "$KV" -n wl 2>/dev/null)
+  [ -n "$WL" ] && [ -f "$WL" ] || fine "$(t "Il driver wl non è disponibile per questo kernel ($KV)." "The wl driver is not available for this kernel ($KV)." "El controlador wl no está disponible para este kernel ($KV).")"
+fi
+
+scheda() { ls /sys/bus/pci/drivers/wl 2>/dev/null | grep -q '^0000:'; }
+
+if grep -q '^blacklist wl' "$CONF" 2>/dev/null || [ ! -f "$CONF" ]; then
+  chiedi "$(t 'Questa utilità attiva il driver proprietario Broadcom (wl) per le schede Wi-Fi che non funzionano con i driver liberi, per esempio BCM4360, BCM4352, BCM43602 o BCM4331 (molti MacBook, iMac e portatili con scheda Broadcom).\n\nIl driver appartiene a Broadcom e ha una sua licenza (vedi /usr/share/licenses/broadcom-wl). Verranno disattivati i driver liberi b43 e brcmfmac. Se dopo l'"'"'attivazione il Wi-Fi non funziona, puoi tornare indietro rilanciando questa utilità.' 'This tool turns on the proprietary Broadcom driver (wl) for Wi-Fi cards that do not work with the free drivers, for example BCM4360, BCM4352, BCM43602 or BCM4331 (many MacBooks, iMacs and laptops with a Broadcom card).\n\nThe driver belongs to Broadcom and has its own license (see /usr/share/licenses/broadcom-wl). The free drivers b43 and brcmfmac will be turned off. If Wi-Fi does not work afterwards, you can go back by running this tool again.' 'Esta utilidad activa el controlador propietario de Broadcom (wl) para las tarjetas Wi-Fi que no funcionan con los controladores libres, por ejemplo BCM4360, BCM4352, BCM43602 o BCM4331 (muchos MacBook, iMac y portátiles con tarjeta Broadcom).\n\nEl controlador pertenece a Broadcom y tiene su propia licencia (consulta /usr/share/licenses/broadcom-wl). Se desactivarán los controladores libres b43 y brcmfmac. Si después el Wi-Fi no funciona, puedes volver atrás ejecutando de nuevo esta utilidad.')" || exit 0
+  cat > "$CONF" <<'EOF'
+# Maginat: driver Wi-Fi Broadcom wl ATTIVO (creato da maginat-wl-broadcom; rilancia l'utilita' per spegnerlo)
+blacklist b43
+blacklist b43legacy
+blacklist brcmsmac
+blacklist brcmfmac
+blacklist bcma
+blacklist ssb
+EOF
+  if [ -z "$MAGI_PROVA" ]; then
+    for m in b43 b43legacy brcmsmac brcmfmac bcma ssb; do modprobe -r $m 2>/dev/null; done
+    modprobe wl 2>/dev/null
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do scheda && break; sleep 1; done
+    if scheda; then
+      info "$(t 'Fatto: il driver wl è attivo e ha trovato la scheda. Ora puoi scegliere la tua rete dal menu di rete.' 'Done: the wl driver is active and found your card. You can now choose your network from the network menu.' 'Hecho: el controlador wl está activo y ha encontrado tu tarjeta. Ahora puedes elegir tu red en el menú de red.')"
+    else
+      info "$(t 'Il driver wl è stato attivato, ma non ha trovato una scheda compatibile. Riavvia il computer; se la scheda non compare, rilancia questa utilità per tornare ai driver liberi.' 'The wl driver was turned on, but it did not find a compatible card. Restart the computer; if the card does not show up, run this tool again to go back to the free drivers.' 'El controlador wl se activó, pero no encontró una tarjeta compatible. Reinicia el ordenador; si la tarjeta no aparece, ejecuta de nuevo esta utilidad para volver a los controladores libres.')" dialog-warning
+    fi
+  else
+    info "$(t 'Fatto (prova).' 'Done (test).' 'Hecho (prueba).')"
+  fi
+else
+  chiedi "$(t 'Il driver Broadcom wl è attivo. Vuoi disattivarlo e tornare ai driver liberi (b43, brcmfmac)? Serve riavviare il computer.' 'The Broadcom wl driver is on. Do you want to turn it off and go back to the free drivers (b43, brcmfmac)? A restart is needed.' 'El controlador Broadcom wl está activo. ¿Quieres desactivarlo y volver a los controladores libres (b43, brcmfmac)? Hace falta reiniciar el ordenador.')" || exit 0
+  cat > "$CONF" <<'EOF'
+# Maginat: driver Wi-Fi Broadcom wl SPENTO (si attiva dal menu: Wi-Fi Broadcom (driver wl))
+blacklist wl
+EOF
+  [ -z "$MAGI_PROVA" ] && modprobe -r wl 2>/dev/null
+  info "$(t 'Fatto: il driver wl è disattivato. Riavvia il computer per tornare ai driver liberi.' 'Done: the wl driver is turned off. Restart the computer to go back to the free drivers.' 'Hecho: el controlador wl está desactivado. Reinicia el ordenador para volver a los controladores libres.')"
+fi

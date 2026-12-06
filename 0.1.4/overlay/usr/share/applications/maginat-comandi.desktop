@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Maginat commands
+Name[it]=Comandi Maginat
+Name[es]=Comandos Maginat
+Comment=List of the "magi" terminal commands to update and manage the system
+Comment[it]=Elenco dei comandi «magi» da terminale per aggiornare e gestire il sistema
+Comment[es]=Lista de los comandos «magi» del terminal para actualizar y gestionar el sistema
+Exec=maginat-comandi
+Icon=maginat-comandi
+Terminal=false
+Categories=System;Utility;
+Keywords=magi;update;upgrade;terminal;comandi;aggiornamenti;

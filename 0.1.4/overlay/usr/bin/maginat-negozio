@@ -1,0 +1,945 @@
+#!/usr/bin/python3
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+# Maginat Store: programmi Flatpak da Flathub, in una finestra semplice.
+import os, sys, shutil, socket, subprocess, threading, queue
+sys.path.insert(0, "/usr/share/maginat")
+import tkinter as tk
+from tkinter import ttk
+import maginat_ui
+getattr(maginat_ui, "stile_nero", lambda: None)()  # Liberation Serif (stile Times New Roman), testi neri
+from maginat_ui import *
+from tkinter import font as tkfont
+
+ICONE = "/usr/share/maginat/store-icons"
+FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+
+CAT = [
+    ("tutti", ("Tutti", "All", "Todos")),
+    ("internet", ("Internet", "Internet", "Internet")),
+    ("ufficio", ("Ufficio", "Office", "Oficina")),
+    ("grafica", ("Grafica", "Graphics", "Gráficos")),
+    ("av", ("Audio e video", "Audio & video", "Audio y vídeo")),
+    ("giochi", ("Giochi", "Games", "Juegos")),
+    ("studio", ("Studio", "Study", "Estudio")),
+    ("strumenti", ("Strumenti", "Tools", "Herramientas")),
+]
+CAT_NOME = {k: v for k, v in CAT}
+
+# (nome, id, categoria, italiano, inglese, spagnolo)
+APPS = [
+    ("Firefox", "org.mozilla.firefox", "internet", "Browser web veloce e libero", "Fast, free web browser", "Navegador web rápido y libre"),
+    ("Tor Browser", "org.torproject.torbrowser-launcher", "internet", "Navigazione anonima", "Anonymous browsing", "Navegación anónima"),
+    ("Chromium", "org.chromium.Chromium", "internet", "Browser web open source", "Open-source web browser", "Navegador web de código abierto"),
+    ("Thunderbird", "org.mozilla.Thunderbird", "internet", "Posta elettronica", "Email client", "Correo electrónico"),
+    ("Brave", "com.brave.Browser", "internet", "Browser con blocco pubblicità", "Browser with ad blocking", "Navegador con bloqueo de anuncios"),
+    ("Google Chrome", "com.google.Chrome", "internet", "Il browser di Google", "Google's browser", "El navegador de Google"),
+    ("Vivaldi", "com.vivaldi.Vivaldi", "internet", "Browser personalizzabile", "Customizable browser", "Navegador personalizable"),
+    ("LibreWolf", "io.gitlab.librewolf-community", "internet", "Firefox più attento alla privacy", "Privacy-focused Firefox", "Firefox centrado en la privacidad"),
+    ("Zen Browser", "app.zen_browser.zen", "internet", "Browser moderno e minimale", "Modern, minimal browser", "Navegador moderno y minimalista"),
+    ("Proton VPN", "com.protonvpn.www", "internet", "VPN per la privacy", "VPN for privacy", "VPN para la privacidad"),
+    ("Telegram", "org.telegram.desktop", "internet", "Messaggi e chiamate", "Messages and calls", "Mensajes y llamadas"),
+    ("Signal", "org.signal.Signal", "internet", "Messaggi cifrati", "Encrypted messaging", "Mensajes cifrados"),
+    ("Discord", "com.discordapp.Discord", "internet", "Chat per gruppi e community", "Chat for groups and communities", "Chat para grupos y comunidades"),
+    ("Slack", "com.slack.Slack", "internet", "Chat di lavoro", "Team chat", "Chat de trabajo"),
+    ("Zoom", "us.zoom.Zoom", "internet", "Videoconferenze", "Video meetings", "Videoconferencias"),
+    ("Element", "im.riot.Riot", "internet", "Chat Matrix cifrata", "Encrypted Matrix chat", "Chat Matrix cifrado"),
+    ("qBittorrent", "org.qbittorrent.qBittorrent", "internet", "Download torrent", "Torrent downloads", "Descargas torrent"),
+    ("Transmission", "com.transmissionbt.Transmission", "internet", "Torrent leggero", "Lightweight torrent client", "Cliente torrent ligero"),
+    ("FileZilla", "org.filezillaproject.Filezilla", "internet", "Trasferimento file FTP e SFTP", "FTP and SFTP file transfer", "Transferencia de archivos FTP y SFTP"),
+    ("Fragments", "de.haeckerfelix.Fragments", "internet", "Torrent semplice e leggero", "Simple, light torrent client", "Cliente torrent simple y ligero"),
+    ("Mullvad Browser", "net.mullvad.MullvadBrowser", "internet", "Browser per la privacy", "Privacy browser", "Navegador para la privacidad"),
+    ("Nextcloud", "com.nextcloud.desktopclient.nextcloud", "internet", "Sincronizza i tuoi file nel cloud", "Sync your files to the cloud", "Sincroniza tus archivos en la nube"),
+    ("Dropbox", "com.dropbox.Client", "internet", "File sincronizzati online", "Files synced online", "Archivos sincronizados en línea"),
+    ("Teams for Linux", "com.github.IsmaelMartinez.teams_for_linux", "internet", "Riunioni e chat di lavoro", "Meetings and team chat", "Reuniones y chat de trabajo"),
+    ("Tuba", "dev.geopjr.Tuba", "internet", "Client per Mastodon", "Mastodon client", "Cliente para Mastodon"),
+    ("Evolution", "org.gnome.Evolution", "internet", "Posta, calendario e contatti", "Mail, calendar and contacts", "Correo, calendario y contactos"),
+    ("FreeTube", "io.freetubeapp.FreeTube", "internet", "YouTube senza tracciamento", "YouTube without tracking", "YouTube sin rastreo"),
+    ("LibreOffice", "org.libreoffice.LibreOffice", "ufficio", "Suite per ufficio completa", "Complete office suite", "Suite ofimática completa"),
+    ("OnlyOffice", "org.onlyoffice.desktopeditors", "ufficio", "Documenti compatibili con Word", "Word-compatible documents", "Documentos compatibles con Word"),
+    ("Okular", "org.kde.okular", "ufficio", "Lettore di PDF e documenti", "PDF and document reader", "Lector de PDF y documentos"),
+    ("Calculator", "org.gnome.Calculator", "ufficio", "Calcolatrice", "Calculator", "Calculadora"),
+    ("Foliate", "com.github.johnfactotum.Foliate", "ufficio", "Lettore di e-book", "E-book reader", "Lector de libros electrónicos"),
+    ("Calibre", "com.calibre_ebook.calibre", "ufficio", "Gestione biblioteca e-book", "E-book library manager", "Gestor de biblioteca de libros electrónicos"),
+    ("Joplin", "net.cozic.joplin_desktop", "ufficio", "Appunti sincronizzati", "Synced notes", "Notas sincronizadas"),
+    ("Xournal++", "com.github.xournalpp.xournalpp", "ufficio", "Appunti a mano e PDF annotati", "Handwritten notes and PDF annotation", "Notas a mano y PDF anotados"),
+    ("Obsidian", "md.obsidian.Obsidian", "ufficio", "Note collegate tra loro", "Linked notes", "Notas enlazadas"),
+    ("GnuCash", "org.gnucash.GnuCash", "ufficio", "Contabilità personale e piccole aziende", "Personal and small-business accounting", "Contabilidad personal y de pequeñas empresas"),
+    ("Papers", "org.gnome.Papers", "ufficio", "Lettore di PDF e documenti", "PDF and document viewer", "Lector de PDF y documentos"),
+    ("PDF Arranger", "com.github.jeromerobert.pdfarranger", "ufficio", "Unisci, dividi e riordina i PDF", "Merge, split and reorder PDFs", "Une, divide y reordena PDF"),
+    ("Logseq", "com.logseq.Logseq", "ufficio", "Appunti a struttura di rete", "Networked, outline-style notes", "Notas en forma de red"),
+    ("Zettlr", "com.zettlr.Zettlr", "ufficio", "Scrittura in Markdown per testi lunghi", "Markdown writing for long texts", "Escritura en Markdown para textos largos"),
+    ("Scribus", "net.scribus.Scribus", "ufficio", "Impaginazione professionale", "Professional page layout", "Maquetación profesional"),
+    ("Apostrophe", "org.gnome.gitlab.somas.Apostrophe", "ufficio", "Editor Markdown semplice", "Simple Markdown editor", "Editor Markdown sencillo"),
+    ("Planify", "io.github.alainm23.planify", "ufficio", "Attività e promemoria", "Tasks and reminders", "Tareas y recordatorios"),
+    ("GIMP", "org.gimp.GIMP", "grafica", "Ritocco fotografico", "Photo editing", "Retoque fotográfico"),
+    ("Inkscape", "org.inkscape.Inkscape", "grafica", "Grafica vettoriale", "Vector graphics", "Gráficos vectoriales"),
+    ("Krita", "org.kde.krita", "grafica", "Pittura digitale", "Digital painting", "Pintura digital"),
+    ("Blender", "org.blender.Blender", "grafica", "Modellazione e animazione 3D", "3D modeling and animation", "Modelado y animación 3D"),
+    ("Pinta", "com.github.PintaProject.Pinta", "grafica", "Disegno semplice", "Simple drawing", "Dibujo sencillo"),
+    ("darktable", "org.darktable.Darktable", "grafica", "Sviluppo di foto RAW", "RAW photo development", "Revelado de fotos RAW"),
+    ("digiKam", "org.kde.digikam", "grafica", "Gestione di grandi raccolte di foto", "Manage large photo collections", "Gestión de grandes colecciones de fotos"),
+    ("RawTherapee", "com.rawtherapee.RawTherapee", "grafica", "Sviluppo di foto RAW", "RAW photo processing", "Procesado de fotos RAW"),
+    ("Drawing", "com.github.maoschanz.drawing", "grafica", "Disegno semplice e veloce", "Quick and simple drawing", "Dibujo sencillo y rápido"),
+    ("Flameshot", "org.flameshot.Flameshot", "grafica", "Cattura e annota lo schermo", "Capture and annotate the screen", "Captura y anota la pantalla"),
+    ("Rnote", "com.github.flxzt.rnote", "grafica", "Appunti e disegni a mano", "Handwritten notes and sketches", "Notas y dibujos a mano"),
+    ("FreeCAD", "org.freecad.FreeCAD", "grafica", "Progettazione 3D", "3D design", "Diseño 3D"),
+    ("LibreCAD", "org.librecad.librecad", "grafica", "Disegno tecnico 2D", "2D technical drawing", "Dibujo técnico 2D"),
+    ("Shotwell", "org.gnome.Shotwell", "grafica", "Organizza le tue foto", "Organize your photos", "Organiza tus fotos"),
+    ("VLC", "org.videolan.VLC", "av", "Lettore video e audio", "Video and audio player", "Reproductor de vídeo y audio"),
+    ("Kodi", "tv.kodi.Kodi", "av", "Centro multimediale", "Media center", "Centro multimedia"),
+    ("Audacity", "org.audacityteam.Audacity", "av", "Registrazione e modifica audio", "Audio recording and editing", "Grabación y edición de audio"),
+    ("Spotify", "com.spotify.Client", "av", "Musica in streaming", "Music streaming", "Música en streaming"),
+    ("Strawberry", "org.strawberrymusicplayer.strawberry", "av", "Lettore per la tua musica", "Player for your music", "Reproductor para tu música"),
+    ("Kdenlive", "org.kde.kdenlive", "av", "Montaggio video", "Video editing", "Edición de vídeo"),
+    ("OBS Studio", "com.obsproject.Studio", "av", "Registra e trasmetti lo schermo", "Record and stream your screen", "Graba y transmite tu pantalla"),
+    ("Shotcut", "org.shotcut.Shotcut", "av", "Editor video semplice", "Simple video editor", "Editor de vídeo sencillo"),
+    ("HandBrake", "fr.handbrake.ghb", "av", "Converti i video", "Convert videos", "Convierte vídeos"),
+    ("Celluloid", "io.github.celluloid_player.Celluloid", "av", "Lettore video semplice", "Simple video player", "Reproductor de vídeo sencillo"),
+    ("mpv", "io.mpv.Mpv", "av", "Lettore video leggero e potente", "Light, powerful video player", "Reproductor de vídeo ligero y potente"),
+    ("Rhythmbox", "org.gnome.Rhythmbox3", "av", "Musica e radio", "Music and radio", "Música y radio"),
+    ("Amberol", "io.bassi.Amberol", "av", "Lettore musicale minimale", "Minimal music player", "Reproductor de música minimalista"),
+    ("LMMS", "io.lmms.LMMS", "av", "Crea musica al computer", "Make music on your computer", "Crea música en tu ordenador"),
+    ("MuseScore", "org.musescore.MuseScore", "av", "Scrivi e stampa spartiti", "Write and print sheet music", "Escribe e imprime partituras"),
+    ("OpenShot", "org.openshot.OpenShot", "av", "Montaggio video facile", "Easy video editing", "Edición de vídeo fácil"),
+    ("Easy Effects", "com.github.wwmm.easyeffects", "av", "Effetti audio per altoparlanti e microfono", "Audio effects for speakers and microphone", "Efectos de audio para altavoces y micrófono"),
+    ("Podcasts", "org.gnome.Podcasts", "av", "Ascolta i tuoi podcast", "Listen to your podcasts", "Escucha tus pódcast"),
+    ("Parabolic", "org.nickvision.tubeconverter", "av", "Scarica video e audio dal web", "Download video and audio from the web", "Descarga vídeo y audio de la web"),
+    ("Steam", "com.valvesoftware.Steam", "giochi", "Negozio di giochi per PC", "PC game store", "Tienda de juegos para PC"),
+    ("Lutris", "net.lutris.Lutris", "giochi", "Tutti i giochi in un posto", "All your games in one place", "Todos tus juegos en un lugar"),
+    ("Bottles", "com.usebottles.bottles", "giochi", "Programmi Windows", "Windows programs", "Programas de Windows"),
+    ("RetroArch", "org.libretro.RetroArch", "giochi", "Console retrò", "Retro consoles", "Consolas retro"),
+    ("Heroic", "com.heroicgameslauncher.hgl", "giochi", "Giochi Epic, GOG e Amazon", "Epic, GOG and Amazon games", "Juegos de Epic, GOG y Amazon"),
+    ("Prism Launcher", "org.prismlauncher.PrismLauncher", "giochi", "Minecraft con più istanze", "Minecraft with multiple instances", "Minecraft con varias instancias"),
+    ("SuperTuxKart", "net.supertuxkart.SuperTuxKart", "giochi", "Corse con i kart", "Kart racing", "Carreras de karts"),
+    ("0 A.D.", "com.play0ad.zeroad", "giochi", "Strategia in tempo reale", "Real-time strategy", "Estrategia en tiempo real"),
+    ("Xonotic", "org.xonotic.Xonotic", "giochi", "Sparatutto in prima persona", "First-person shooter", "Shooter en primera persona"),
+    ("OpenTTD", "org.openttd.OpenTTD", "giochi", "Costruisci la tua rete di trasporti", "Build your transport network", "Construye tu red de transportes"),
+    ("Wesnoth", "org.wesnoth.Wesnoth", "giochi", "Strategia a turni fantasy", "Turn-based fantasy strategy", "Estrategia fantástica por turnos"),
+    ("SuperTux", "org.supertuxproject.SuperTux", "giochi", "Platform con il pinguino", "Platformer with a penguin", "Plataformas con un pingüino"),
+    ("Warzone 2100", "net.wz2100.wz2100", "giochi", "Strategia in tempo reale", "Real-time strategy", "Estrategia en tiempo real"),
+    ("Scacchi", "org.gnome.Chess", "giochi", "Gioca a scacchi contro il computer", "Play chess against the computer", "Juega al ajedrez contra el ordenador"),
+    ("Sudoku", "org.gnome.Sudoku", "giochi", "Il classico dei numeri", "The classic number puzzle", "El clásico de los números"),
+    ("Campo minato", "org.gnome.Mines", "giochi", "Trova le mine", "Find the mines", "Encuentra las minas"),
+    ("PPSSPP", "org.ppsspp.PPSSPP", "giochi", "Emulatore PSP", "PSP emulator", "Emulador de PSP"),
+    ("Dolphin", "org.DolphinEmu.dolphin-emu", "giochi", "Emulatore GameCube e Wii", "GameCube and Wii emulator", "Emulador de GameCube y Wii"),
+    ("ProtonUp-Qt", "net.davidotek.pupgui2", "giochi", "Versioni di Proton per Steam e Lutris", "Proton versions for Steam and Lutris", "Versiones de Proton para Steam y Lutris"),
+    ("Anki", "net.ankiweb.Anki", "studio", "Schede di studio", "Study flashcards", "Tarjetas de estudio"),
+    ("Zotero", "org.zotero.Zotero", "studio", "Gestione bibliografie", "Reference manager", "Gestor de bibliografía"),
+    ("GeoGebra", "org.geogebra.GeoGebra", "studio", "Matematica interattiva", "Interactive mathematics", "Matemáticas interactivas"),
+    ("Stellarium", "org.stellarium.Stellarium", "studio", "Planetario sul tuo schermo", "Planetarium on your screen", "Planetario en tu pantalla"),
+    ("Kiwix", "org.kiwix.desktop", "studio", "Wikipedia senza internet", "Wikipedia without internet", "Wikipedia sin internet"),
+    ("GCompris", "org.kde.gcompris", "studio", "Giochi educativi per bambini", "Educational games for children", "Juegos educativos para niños"),
+    ("Scratch", "edu.mit.Scratch", "studio", "Impara a programmare a blocchi", "Learn block programming", "Aprende a programar con bloques"),
+    ("Wike", "com.github.hugolabe.Wike", "studio", "Leggi Wikipedia", "Read Wikipedia", "Lee Wikipedia"),
+    ("Gramps", "org.gramps_project.Gramps", "studio", "Albero genealogico", "Family tree", "Árbol genealógico"),
+    ("Bitwarden", "com.bitwarden.desktop", "strumenti", "Gestore di password", "Password manager", "Gestor de contraseñas"),
+    ("KeePassXC", "org.keepassxc.KeePassXC", "strumenti", "Password salvate sul PC", "Passwords stored on your PC", "Contraseñas guardadas en tu PC"),
+    ("Flatseal", "com.github.tchx84.Flatseal", "strumenti", "Permessi delle app", "App permissions", "Permisos de las apps"),
+    ("Mission Center", "io.missioncenter.MissionCenter", "strumenti", "Monitor di sistema", "System monitor", "Monitor del sistema"),
+    ("Remmina", "org.remmina.Remmina", "strumenti", "Desktop remoto", "Remote desktop", "Escritorio remoto"),
+    ("Pika Backup", "org.gnome.World.PikaBackup", "strumenti", "Copie di sicurezza", "Backups", "Copias de seguridad"),
+    ("VS Code", "com.visualstudio.code", "strumenti", "Editor di codice", "Code editor", "Editor de código"),
+    ("Godot", "org.godotengine.Godot", "strumenti", "Motore per creare giochi", "Game engine", "Motor para crear juegos"),
+    ("Warehouse", "io.github.flattool.Warehouse", "strumenti", "Gestisci le app Flatpak", "Manage Flatpak apps", "Gestiona las apps Flatpak"),
+    (None, "maginat:sviluppo", "strumenti", "Compilatore e librerie (circa 400 MB)", "Compiler and libraries (about 400 MB)", "Compilador y bibliotecas (unos 400 MB)"),
+    ("BleachBit", "org.bleachbit.BleachBit", "strumenti", "Libera spazio e pulisci il sistema", "Free space and clean the system", "Libera espacio y limpia el sistema"),
+    ("Impression", "io.gitlab.adhami3310.Impression", "strumenti", "Crea chiavette USB avviabili", "Create bootable USB sticks", "Crea memorias USB de arranque"),
+    ("Popsicle", "com.system76.Popsicle", "strumenti", "Scrivi ISO su più chiavette", "Write ISOs to several USB sticks", "Graba ISO en varias memorias USB"),
+    ("Meld", "org.gnome.meld", "strumenti", "Confronta file e cartelle", "Compare files and folders", "Compara archivos y carpetas"),
+    ("Cryptomator", "org.cryptomator.Cryptomator", "strumenti", "Cartelle cifrate per il cloud", "Encrypted folders for the cloud", "Carpetas cifradas para la nube"),
+    ("Czkawka", "com.github.qarmin.czkawka", "strumenti", "Trova file doppi e inutili", "Find duplicate and useless files", "Encuentra archivos duplicados e inútiles"),
+    ("Geany", "org.geany.Geany", "strumenti", "Editor di codice leggero", "Light code editor", "Editor de código ligero"),
+    ("Editor di testo", "org.gnome.TextEditor", "strumenti", "Editor di testo semplice", "Simple text editor", "Editor de texto sencillo"),
+    ("Thonny", "org.thonny.Thonny", "strumenti", "Python per chi comincia", "Python for beginners", "Python para principiantes"),
+    ("Arduino IDE", "cc.arduino.IDE2", "strumenti", "Programma le schede Arduino", "Program Arduino boards", "Programa placas Arduino"),
+    ("DBeaver", "io.dbeaver.DBeaverCommunity", "strumenti", "Gestione di database", "Database manager", "Gestor de bases de datos"),
+    ("Boxes", "org.gnome.Boxes", "strumenti", "Macchine virtuali semplici", "Simple virtual machines", "Máquinas virtuales sencillas"),
+]
+NOME_SVIL = ("Strumenti di sviluppo", "Development tools", "Herramientas de desarrollo")
+COLORI = ["#e8742c", "#7d4698", "#2c9d52", "#2a6fdb", "#d9573f", "#1c7fc4", "#7a6a58", "#478cbf", "#8a4a3a", "#4c8f3a", "#3b82a8", "#c0392b"]
+
+root = None
+stato = {"vista": "home", "p": {}, "nav": [], "avanti": [], "q": "", "online": None, "inst": set(), "ban": 0}
+imgs = {}
+
+
+def idx():
+    return {"it": 0, "en": 1, "es": 2}[LG]
+
+
+def nome_app(a):
+    return a[0] if a[0] else NOME_SVIL[idx()]
+
+
+def installati():
+    try:
+        o = subprocess.run(["flatpak", "list", "--user", "--app", "--columns=application"], capture_output=True, text=True, timeout=20).stdout
+        return set(o.split())
+    except (OSError, subprocess.SubprocessError):
+        return set()
+
+
+def icona_per(idapp):
+    if idapp in imgs:
+        return imgs[idapp]
+    img = None
+    p = os.path.join(ICONE, idapp + ".png")
+    if os.path.isfile(p):
+        try:
+            img = tk.PhotoImage(file=p)
+        except tk.TclError:
+            img = None
+    imgs[idapp] = img
+    return img
+
+
+def esegui_n(titolo, cmd, env=None, alla_fine=None):
+    esegui(root, titolo, t("Attendi, può volerci un po'.", "Please wait, this may take a while.", "Espera, puede tardar un poco."), cmd, env, alla_fine)
+
+
+def installa(idapp):
+    if idapp == "maginat:sviluppo":
+        if dialogo(root, t("Maginat Store", "Maginat Store", "Maginat Store"),
+                   t("Scarica compilatore, header e librerie statiche (circa 400 MB) e li installa nel sistema.\n\nContinuare?",
+                     "This downloads the compiler, headers and static libraries (about 400 MB) and installs them in the system.\n\nContinue?",
+                     "Esto descarga el compilador, las cabeceras y las bibliotecas estáticas (unos 400 MB) y los instala en el sistema.\n\n¿Continuar?"),
+                   [(t("Annulla", "Cancel", "Cancelar"), 0, "bordo"), (t("Installa", "Install", "Instalar"), 1, "pieno")], "info") != 1:
+            return
+        env = dict(os.environ, SUDO_ASKPASS="/usr/bin/maginat-askpass")
+        esegui_n(t("Installazione", "Installing", "Instalando"), ["sudo", "-A", "/usr/sbin/maginat-sviluppo-installa"], env)
+        return
+    try:
+        libero = shutil.disk_usage(os.path.expanduser("~")).free // 1048576
+    except OSError:
+        libero = 99999
+    if libero < 2500:
+        if dialogo(root, "Maginat Store",
+                   t("Sono liberi solo %d MB. Nel sistema live i programmi stanno nella RAM e quelli grandi possono fallire. Installa Maginat sul disco per avere più spazio.\n\nContinuare lo stesso?",
+                     "Only %d MB of space are free. On the live system apps are stored in RAM and large ones may fail. Install Maginat to disk for more space.\n\nContinue anyway?",
+                     "Solo hay %d MB libres. En el sistema live los programas se guardan en la RAM y los grandes pueden fallar. Instala Maginat en el disco para tener más espacio.\n\n¿Continuar de todos modos?") % libero,
+                   [(t("Annulla", "Cancel", "Cancelar"), 0, "bordo"), (t("Continua", "Continue", "Continuar"), 1, "pieno")], "avviso") != 1:
+            return
+    if not internet_ok():
+        dialogo(root, "Maginat Store",
+                t("Nessuna connessione a internet. Collegati con l'icona della rete nella barra in alto e riprova.",
+                  "No internet connection. Connect with the network icon in the top bar and try again.",
+                  "Sin conexión a internet. Conéctate con el icono de red de la barra superior e inténtalo de nuevo."),
+                [("OK", 1, "pieno")], "avviso")
+        return
+    try:
+        subprocess.run(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub", FLATHUB], capture_output=True)
+    except OSError:
+        pass
+    esegui_n(t("Installazione", "Installing", "Instalando"), ["flatpak", "install", "--user", "-y", "flathub", idapp], alla_fine=aggiorna_installati)
+
+
+def aggiorna_installati():
+    stato["inst"] = installati()
+    mostra(True)
+
+
+def apri_app(idapp):
+    subprocess.Popen(["flatpak", "run", idapp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def aggiorna_tutto():
+    if not internet_ok():
+        dialogo(root, "Maginat Store", t("Nessuna connessione a internet.", "No internet connection.", "Sin conexión a internet."), [("OK", 1, "pieno")], "avviso")
+        return
+    esegui_n(t("Aggiornamento", "Updating", "Actualizando"), ["flatpak", "update", "--user", "-y"], alla_fine=aggiorna_installati)
+
+
+def cerca_online():
+    q = stato["q"].strip()
+    if not q:
+        return
+    if not internet_ok():
+        dialogo(root, "Maginat Store", t("Nessuna connessione a internet.", "No internet connection.", "Sin conexión a internet."), [("OK", 1, "pieno")], "avviso")
+        return
+    root.config(cursor="watch"); root.update()
+    try:
+        o = subprocess.run(["flatpak", "search", "--columns=name,application,description", q], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        o = ""
+    root.config(cursor="")
+    ris = []
+    for r in o.splitlines():
+        c = r.split("\t")
+        if len(c) >= 2 and "." in c[1]:
+            ris.append((c[0], c[1], "online", c[2] if len(c) > 2 else "", c[2] if len(c) > 2 else "", c[2] if len(c) > 2 else ""))
+    stato["online"] = ris[:40]
+    mostra(True)
+
+
+
+
+# icone (PNG 22x22 monocromatiche, incorporate)
+ICONE_PNG = {
+    "evid": "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAACKUlEQVR42t1UPWgUURD+vpm9BDEiKGo8c0k81x8Ek5x7NjbXWkksDrEJiJUWImksrW2DraW9lpY2qXJKQAtZDWJyiggRtZFk34zFbXTvDLlEm+AHw1u+N++beTNvFtgFYG67HwSAajXZXz5z4WCR2wrSV7bRUABcI2Z0PdwpcP8MAYBKnMxX4iT924yZc7k1IgAoH584BbAOsloem5zq+CWlbt/uYL3CDsB+27MMgIlG10SkJBSRkjQ7e631bl/4H43JV6+crpUl6JHg4XtQiQAgCqKgPSYZA4CZLRF6OVMLAKDBMqXuMw2fll+/+LChFXUFCbLH4A80GrjIbD0DqaARINw7CZFSBexlZHC4B4kGIgvZPILMFMtR7C6/rX5cPXxg76MMg0dFo7q7sVCi3m9KVBKz8HAQX6++e/Pq80a2m3VX8nrh2MnktoD34T7QM3UOwEGuGfxuO23N9Z7drHkGgEiSUjttzcF9VkQF7vZL0N1ybradtuaQJKU8qPUbEMfQkANNdWAk5zKwAziyPO0RoKkd3+4XsdVDJwBUTpxvUXSSpAQLX+jIRPWQu5tbWFx++zwplKfvSAsAHx6vjYI8RxExt6dC1l2yWnB7QlJATgyP10ZzUekv3GgIAGjEaaoGC9mt5XTh0vt0YWklXWyvpAvT5tl1Ef2hEa8Uz2xnzFmJk5tjcb1W4PKxvScAMBpPnR2JkxuFvZ2iqdvjdvYflj43E/w3+AlRKMmW/FF3QAAAAABJRU5ErkJggg==",
+    "tutti": "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAACg0lEQVR42tWU3WtUVxTF19r73BtDEPKW1tY20kTtgLYVP/qulj5I3/JXzj/Qx4o+CSXGQhFbjU4VEqH41eJk7tl79WEmZZjEpCiIPXAf7t6cddZZ+8cB/m+LB9Sne5p8h/Xe2gT/q0Hu8y8AOHb6wknsAG0r5uudp4PBL88AYGnp7ML8YvvpaES1rfjwo4X7uH69Tu+dFSYA9Hq95uXoSN/o16QQQIK2rdB3LUZPO2tvkliRMkhzpW5Zrd8/erTxYioa2Kzb57mwbPQfpDSADimLl49putrRv/XSrCozARZJsFIuVfdzY8G1f/XKnrQkShkAbfd0SUmiA5hS5NTAUgqA3DM8my1kmAPmkgJCCKgAQKJNopkk1kEKCQHQM/caLDPY0Iq2VfW8NHOLUoJAAxJR81e3sgXAvLTzgkASUbvaNP77WKKvA6n4fPWbL4XmcmbAzCyz3nt8f/1HAPjsxNdXUJpeZqaZIzC68eS32xuzVJT9oIzXc9s2n5tGURLTcmu3V5EDN80bkOMBt38eBjYBYGXl4tGhYqM07fIkCgiEcnjVrPyRybtmjqkoXnU1z2w9XB9MNHJf3P5i94kZl2u3UzNqF7UbEhDhX9XMHs1Q62iY0UXtuhHNj7LYqQlufGMU5iVUI0iW3YFOJrtj4AhAEigAnQSBDBO6Q3FTppHmgHJyrQBJCU0mGpI2qSegJM3HWb9ZeOzuFQbKvGXeGGlu7nMZ9e8AfyqR6xn1mXlpSTOzUjLiLtpye3yzfh6I29LS2YUji82FWkF3J4bDzcHgziYAHPvi/PHithoRWUqBd3X9wYOfX8zi9t6ezan62lRMfe1iNI5vbWpfP9/1of8w1j8Y4VE4e5pkrwAAAABJRU5ErkJggg==",
+    "inst": "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAACFUlEQVR42sWUv4sTURDHvzPvbVQumrNJFAnhSNAuICtavlYrq2BnY2Ojcv4HYnmKYGtnKxY2VjZ7hVjcGrjisHA5QxRBi2BEPG73zVhslvNyySUeek733sx83vx8wD8Smm3SMc59oWh0cgCiqKrAM4//ITRDp/VmeJ2MWRLJFACYLan3m/0kflrYTHK2s8BEuGWMvUCjEJgtvPg1AAcGj/A68FmaqXgPAMpqQDqY5TYrYlIlw0xWKS8bERkRMoV+mjPvA5ZpaY5ERzbzg2u19sK83Z9mSxMeknozvAqmRxD9CaABwsJYrD8A9MB0DKLL/SR+UfgWJmZCejwcfH5XOXm6bILgmqoEY0EoCIEJgqp6/7CfxE/GoZPAI3jHDAevouOL1W/M9rKq+p1mqWe2Rny63E/ergAdA2zsqbWZXLkNhXN22H3z+sTiqe9szBVV9VB4tkEgPl3pJ937cM6i9/IAq+2cBYB6M7zbOHtRG+cuab0VPvhNR/OuNMO5XZPS+ADb60Vb9WZ4T0G1j8nazVardeR9pSIol3fGMYpkv/H7658QAdAzS+fbJii1RTJRCOcKUoWSUUMA4MlrcZfrWZgt+3R7/dNmd71g5SsdhhZxnJLhG0Hp6G3JtgGaXL493VYF2xJEsscA7hSsHBzHeWdJnqfp1lfNUlElnitlUiEVBsnqLtZhffTsnOPoT6cSQHRYU/ELHtrd4FIAQL4AAAAASUVORK5CYII=",
+    "internet": "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAACkElEQVR42tWUT2gcVBDGf997+6e2jelKY+qyIZJgau2lmOjRiAdFSxHEHOzBg9Cr+IeCxx48CUJBeipqD9560ojF0h6antQ0oJJKGwPGTaGkDTZgbNjNzuchKcRkGwPaonOcN+97M29+M/B/M20hJjE8nP7iuXAhgPgHj47kux+P5M0S0yZ+A/T0P7UfxfNCBwKH4Aecztanv5tcH/t3wgLc29u7zcWuT4BDxjuAOeNOobLQIjCq5o03ZmZmltqJq035qVarl9K25a+RbrkVHzjxOvAN0AfslvyZyEexd8VS4YXZ2Z4GnI614nnjv51u7erqPpEKxVei1Txv6aDkQdBj2E9IDNh6HLfquVB6ldTsWvjt3Bcrdy+7XcYJiEf3Du1ttTwZSYeS43dbxzBfgbtA3YIfLQ5KPhZKO1N4NGft/+XK+JU7GnfEVmwVqeayDxvGrl0dP1OfmrgIzEdx8ZSTvwVPanvjU2C+PjVx8drV8TOGseayD6/VAChshJYBSKVa/+C72AkzlBrb31bSPouK/yh2AkO1viePIoVIJRED63UKbagIQYegx4lkU5Z4BKgAHUAVKCvRIxNAh9sMywbhgGk59sxOX3prhePBalnx3m3ysIK+Vil/nJvRWf954k2AWv/gecP0Zhyvbd5PJJ5xK64jfZis0ZbYncJVJ32P/TL4HeW0h2AsZ+1b37y1uBlG8q35czcefKhazSqcMFGR6UZ6EehDDAg9K2ggHcgqHg/HyV+nLp1axS3uwvFlYCRXOppnIy89J6UHIvw+qCLxpdBNzM0wH6WUXjJxPTd3vraw8LRXB2RrIx2lh0+ulr3DeE7QCSqDFpE+T425I1sd6X9tCd33tXlPF/1/0/4EAYYkKseP148AAAAASUVORK5CYII=",
+    "ufficio": "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAAB/0lEQVR42sVVv2uTURQ9574v+apdSlr8sSgIFREKgtRBhEBQ0EGXbg4uRRCE/gv9K3RzdlXQzaHZXKqL1IChCBYp1KCltWmS793j8CWl0hrzFawX7vIu73DuPefdB/yHIAA7mIvWrw3ynxIY6ZAAdPbi1amUnOx2AKT9Sgc4fWY8vn9bb83M3EC7vb7TbDY7hwHbgZNqNQBAcD0WQiME/xCiGiXHx16226hMTDUePlporm20PmWhsnJ+evZKfnHRhgP/qSuCJBGjh7t3apVbteuTW9vtC4Ku5YSWCgHrtxRkRpmZ5h/M9ebu3fT27s6ho0hGYBshQQ6ExPCt9QMvXr1hjM50LLXLl6ZZ/7KCKoB6AWCYhRSWN5YmJXzf3MLL10vw2MsYEpTLea1egLEAwj0+h/yrIOazo06Oj52j0jlaQBa7KDwKEgC4AWiNogGAKFcWT5AAQSCiMDAlwcwWQOvrt2dzeMwyAoZQGJhOGjJ15x3JO7lbIjOgh2g2m5g9AXAUxjLJQfFpUAwAKPNtiD+DlEqKDJYcgTFEEoCeyfi5L+ftkJRqihkkZcP0GSqeBAE2QeFUjqtUHl2S9j2g4uIBopndZ9/HLofcc7tIcdja/OsDcY8deAx9/w32soaxLb4290cHKKeA9bS+urq8uefD4/h+htVG+Xp0LEwH8QtUEuCOfkD7EQAAAABJRU5ErkJggg==",
+    "grafica": "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAACNElEQVR42u1VPWiTURQ9574vtoizCDZDaR0EF42rZNF2VzoJFQQFQXBxcJFiR8HBRXFwdelQB8FJodDFSqwu4vAlEtOIOojtIs333j0OSbEJqUUsCOKFO7yfczjv3PfuA/7HzjETgDkD8Bs5E3Zj5V7J205kAHxs8sR5Y5iF3NSd6wsJApAA0UjCDPL0pJW/utvj03ZiA+CHjhw/ug/ZW3K4cEEgDWYGSXBPIAiQKIrO6Y+N1WddWxZST9EMAYCFlUHIUyrcY+rLlApISLFoxE5nPsXiOQR4it8heZbZOACg+oVbSn96EVAAIIgAcCsJkCQzCd9ITrXqtbnW4QPTklZoNgrAJBQY8HW7gYMeOGlG0kBC8q+tvFYHACwtRbm/I43qgvuw2c51VbRQylKM1wFNh5CdMbPx8kRlXhYf0HmStHPuMZplmQbQNpRSiGalzFNcXKvX7pC84kobAAXyJpU9tWzksaD90HBZNqT0MGPJPb63Il6sVqtZK6/V3f2qhcwoXbLCpjylF2aBIuLuxKT3rhrhmG0232y02+1QqVRK7frko9jZPPuhXnvYbL78PAKbkvtyCKXRHlg7ehyCB7BUeOxcWGu8XgaAPM83u6s1rDWwuLU3z1c2AJwam6jcC1l2Wd7P1RssqFfXdcUOYeFYeaJyG5AGTmSQnIAEmogIYV3yIOJT97Yc1NAnXZ6s3AB5DRIh2C/6R5fAqOTpfru+equ31/9G2/xzDPegherf+Id+ALdEEyS78+OhAAAAAElFTkSuQmCC",
+    "av": "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAACEUlEQVR42u2UP2sUURTFf+fNbGTjooVamM1qsTGBEQQ3EcVmwMrKzo9goZ9AsDPY2Vn5CaytrAdSiHGLWIx/kmACmyCKGowSszPzroX5M7sxkkWwym3uu4/Deefed++FQ9sy/fEujoOBWJKkAOy/iFTf2U5FUa3ard5BbsR7DyAJbK8ecw6QvmpTj5eXZz9sc/QTu7Gx65WffJpxcjVvxVtMAWDIvKBiJl9KWcgKJ1c3sxNF6C6tvpn9sv3olr8ZAJwZb11rNFvrg9ZgdGxyqd5s3QIgjkOAsCc3b0dBn3cAKysB9Xox2ll/5Jxb8xvh/U7n+UYURUPVatXa7Q1BmpnZR4zhMpfrKbicBwJAJElOvV6QJLlQLQiH7qqazzSaUzfSNO222+0M0gIwQUVSsS9xWXxfnPk8K2S05PS0cW7qWX384oUSzvq7wg1SS8OQQHASr+G/YcMDclZcWAl81n1dmJ/uzLefbN0HByM2E6LYmb6VakAcY53173mRPTyCm16Yf/EtiqIhgBQgPQ9aLMz3lqKH2BlZLo4BRpLkQM4CdOB2GZemabcUISaP0/d5KvuJiau1H/nmnHNa8t7mTBbIZICXqIB5+x1jMslUOOkscDk3rqwuvuxs575npEeaU41Q3AM77TEwqTyqu2gzh8C5tTzbfLD6/tW7rWbwB912/7yEdlswjt2Aa9Pvp/TQ+AXLE9ck3kdbkgAAAABJRU5ErkJggg==",
+    "giochi": "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAACYElEQVR42u2UO2uUURCGn5n5vtxNYjQKwQviikRFEWKhoGtjKWKxpLKwsfIX+A/UxjRqZ2EllpYiYido1EqLrJiNWwiCiJLsZr+cGQt3ZQ3rBezUFw6HgZl35rwzc+A//ioI5XIGFQP0l6dczgD5NemfFPQDQ4DYevDgcP9KfjHgFDAKfI4uxwAkwkBEhJUQeRKNlWv1+ssPHY5uYgHYufPQWMqz+3nWN7NWtN6HUFPRGZGu/CK4J8KjZWZ9bXuhKNKpd4vPl9pcrgCUywaEZ9kls2zGPUUgV+rV+SPh6XOEh3sqPKXCPaXk6Vh9nBF3/xjuqNqeLNOrX6utCIABQq0WAKMTU3MRaQMR06v9jUeTQ/u0Zc2bEGKWH3f3pKK5wPx4YcMR6QCwCGyHmBzMJ28sLz9cBUS7pEMkTBBTy04MLQ9uq9UeNftFjkvIrohACIvwENHrAg+QNPu2Ol8OjwIYGBiQvKOYtW8FYmxi6qyIlsyyM2t4a3xk0xOy/Jmq7QtPjkjb3x2ECDaMTkwdNbOT4f5q6c2LuU6/pNPJUqk02mRsQUW2RFAQ0QqiBTIsQr5uggJA1QQgwvHwdwN82lutVj91S0GzubmQrwFOBAhDqrpRVfrWzWtIe0xSSqvuaw3ABZFmc3NBtwRUKlavP26AX1bNVE1zVRNESe4Xksl0QdpfkPYnk+nkfkHVxMz6VW1QNVPwy/X64waVigHR/TwFfMfumXMhzAItSLfeVp/f67Vm20uHT4OdB/okuLP0+untDkevFf62OesS9oL/LLbH31Cx7+27qTfv7/r98/gCIf8L3bH6zOMAAAAASUVORK5CYII=",
+    "studio": "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAACfUlEQVR42t2Uz0sUQBTHv++9WZFdlFBKpLXFXwgaWqRGQngI6iLdFgzCQ0pBRAcJgv6D6CRBnYKoQ4foXlCHRQpCAwu65Lb5q0Tplm3qzrzXYVfdtrZMPEQPBmaGmc/3+94wD/ifgwpjF4H9/W5zlZ/TrgETia49jY1H67YrQGWAglTKA0BNS291DHoOZKMwRAl0c03Xby9l3ixvCqRSAYCVA/8AjMfba6gyOgTgMos0mgbAAGKBql8m0K3fCfzkuK6pc18FRS6C6Dwz15spTDWAiAEAZoGYHVEZgdKX3t90qEXEDZthqARIALhE37YEGKq6COCOqr/3MTOVRuECAQA56YDhrIjUmylU1ZeB5g0RsarlVBUiUg/gKjnpKJSCqMi5AeCG1p4hMr1C4jpMFabBF8rARW6VmIVZEEL4AGDMYMcW0q8GN3hbh/MXdX564u5cuqkr5MIZmGbERRwRMcwCzDwRkbiIwCxjIQz7r3ZwPj05BrNobW1f1UZKxWlqfp2URNu7BmY4n+VeDX7EgBl2EREXcTB8Vg0XdPVbTyBkOSY1iUR/JUDk3Ir+ClyIh0F9RYxY7kvUnhJhMctfOoMPl4IP1yiXa0XQNFfGHgvLA0e5qtnZ1Cpga0tLbavlPggD0Hj74RZal2lxDqaKoDpOGkaJLWvkrjPRAJEgBA+jXDyoq4uIPEdYPzH3fuoFkJRSxwqAFvZWzwB2Mnj/xMzgxB0nkQkj91bEDQCABj8O2KmF6defWNQT6FlQWilkbX9sJg3N3afBdpVJ+gCCanhJwI259OSjHfagpBS/Qby1e/BA85ERALJVxmTpnP5WYBt7O27ySdmNXvzvxnd1ry2KLf86YQAAAABJRU5ErkJggg==",
+    "strumenti": "iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAACeElEQVR42r1VQUtbQRD+ZvcZb6WXShtJKsZnY6TYEkFiEfEiNdCDlNwK/oNCf0mhZ4+9lZ4Kgh4sHioeGi0WGpvEUonRYg8Wb5rsfD1sWp8h2FJJFx4sO7PfzOx83zygS0v+zq1gMX3kfdf6CLxyVwlqWt8/2eWSS/or20T45YlQBgCAwq+1yuDLSNYR3z+VDSCRGhtNhuODfp/dGEjnOJDOMZHKbgBAMhwfTKTGRqN3LsvYANBbt7PpnpisU/U7gaeAPBdBCAAkKgCfCfBCjLnROOPk4V5xpz1zaQNl//D9u4Z2TSDXAQIQEARUfenGWIEgYvuh4qbr5a2PLTwFgKC9Aoo9FbIO4hpBej+xxgYW8PiEOkAggIiwTrGn7dV3bF48dW8ysD3vqM4BxgJ0AN60zI8AsYA6MdY2XePBwe6H9U7dBwr+8eNhdiE5PLFqYRdJEhBAcAogX6sW52vV4jyAvD8TkKSFXUwOT6zGw+xCFMsDH3nyGzI01syIYASqzhhroVyqVYsryGRiyGRitWpxBcolb1MnghFjzYwhwwtY3ZK0b15fHwFARSrq9C2JmzAmreocjOQTQ9nZ2qfiCgAkhrKzEMl7m7FUltTpNxWpRLG61rx2HiN+ZzwMlK9BGfF0o6eb8eLydGaLbiIQlppGHh98fl9p4XTkMYWul7D9ImKkFY8g1DUjAjH2XCDoF7re34q5QLfzSFIvb203z5gDeEzVsqp7SGUJIoQIqSz5My0DPG6eMVcvb21HVdeJFQoU7OFecYfamBJj5vZ3N5cFOLFBLLBBLBDgZH93c1mMmaM2pvycKNj2Cfc/x2Z3B31Xf01XWj8BMMNFPlDmzuoAAAAASUVORK5CYII=",
+}
+
+_ic = {}
+
+# icone della barra laterale: stesse del menu (tema nuoveXT2 del sistema), con ripiego incorporato
+TEMA_ICONE = "/usr/share/icons/nuoveXT2"
+ICONE_TEMA = {
+    "evid": ("actions", "bookmark"),
+    "tutti": ("categories", "applications-other"),
+    "inst": ("mimetypes", "package-x-generic"),
+    "internet": ("categories", "applications-internet"),
+    "ufficio": ("categories", "applications-office"),
+    "grafica": ("categories", "applications-graphics"),
+    "av": ("categories", "applications-multimedia"),
+    "giochi": ("categories", "applications-games"),
+    "studio": ("categories", "applications-science"),
+    "strumenti": ("categories", "applications-development"),
+}
+
+
+def ico(k):
+    if k not in _ic:
+        _ic[k] = None
+        if k in ICONE_TEMA:
+            cart, nome = ICONE_TEMA[k]
+            for d in ("22x22", "24x24", "32x32"):
+                f = "%s/%s/%s/%s.png" % (TEMA_ICONE, d, cart, nome)
+                if os.path.exists(f):
+                    try:
+                        im = tk.PhotoImage(file=f)
+                        if im.width() > 24:
+                            im = im.subsample(2) if im.width() >= 32 else im
+                        _ic[k] = im
+                        break
+                    except tk.TclError:
+                        pass
+        if _ic[k] is None:
+            try:
+                _ic[k] = tk.PhotoImage(data=ICONE_PNG[k])
+            except (KeyError, tk.TclError):
+                _ic[k] = None
+    return _ic[k]
+
+
+# ---------------------------------------------------------------- interfaccia (piatta, a tabella)
+PAG = "#ffffff"
+SIDE = HDR
+SELE = "#dfe8f8"
+HOV = "#eef3fb"
+GAP = 12
+LARG_LATO = 232
+MONO = "DejaVu Sans Mono"
+_fm = {}
+T_EVID = ("In evidenza", "Featured", "Destacados")
+T_INST = ("Installati", "Installed", "Instalados")
+T_PROG = ("programmi", "programs", "programas")
+T_COL = (("Programma", "Identificatore", "Stato"), ("Program", "Identifier", "Status"), ("Programa", "Identificador", "Estado"))
+IN_EVIDENZA = ["org.gimp.GIMP", "org.blender.Blender", "io.freetubeapp.FreeTube", "org.videolan.VLC", "com.obsproject.Studio",
+               "org.telegram.desktop", "org.filezillaproject.Filezilla", "org.inkscape.Inkscape", "com.valvesoftware.Steam"]
+VOCI = [("home", "evid"), ("tutti", "tutti"), ("inst", "inst"), None] + [(k, k) for k, _ in CAT[1:]]
+cv = None
+lato = None
+big = {}
+hov = {"i": None}
+timer = {"id": None, "w": 0}
+APP_ID = {a[1]: a for a in APPS}
+
+
+def fm(px):
+    if px not in _fm:
+        _fm[px] = tkfont.Font(family=MONO, size=-px)
+    return _fm[px]
+
+
+def due_righe(testo, f, maxw):
+    return tagliaN(testo, f, maxw)
+
+
+def n_cat(k):
+    if k == "tutti":
+        return len(APPS)
+    if k == "inst":
+        return len(stato["inst"])
+    return sum(1 for a in APPS if a[2] == k)
+
+
+def nome_cat(k):
+    if k == "home":
+        return T_EVID[idx()]
+    if k == "inst":
+        return T_INST[idx()]
+    return CAT_NOME[k][idx()]
+
+
+def icona_grande(idapp):
+    if idapp in big:
+        return big[idapp]
+    img = icona_per(idapp)
+    big[idapp] = img.zoom(2) if img else None
+    return big[idapp]
+
+
+def tessera(c, x, y, s, a):
+    """Icona del programma (o riquadro con la lettera iniziale)."""
+    idapp = a[1] if a[1] != "maginat:sviluppo" else "maginat-sviluppo"
+    nome = nome_app(a)
+    img = icona_grande(idapp) if s >= 64 else icona_per(idapp)
+    if img:
+        c.create_image(x + s // 2, y + s // 2, image=img)
+    else:
+        col = COLORI[sum(map(ord, a[1])) % len(COLORI)]
+        rrect(c, x, y, x + s, y + s, 6, fill=col, outline="")
+        c.create_text(x + s // 2, y + s // 2, text=nome[0].upper(), fill="#fff", font=font(int(s * 0.46), True))
+
+
+def tagliaN(testo, f, maxw):
+    if f.measure(testo) <= maxw:
+        return testo
+    while testo and f.measure(testo + "…") > maxw:
+        testo = testo[:-1]
+    return testo.rstrip() + "…"
+
+
+def spunta(c, cx, cy, col="#000000", sp=2):
+    c.create_line(cx - 4, cy, cx - 1, cy + 3, cx + 5, cy - 4, fill=col, width=sp, capstyle="round", joinstyle="round")
+
+
+def lente(c, cx, cy, col):
+    c.create_oval(cx - 7, cy - 8, cx + 4, cy + 3, outline=col, width=2)
+    c.create_line(cx + 3, cy + 2, cx + 8, cy + 7, fill=col, width=2, capstyle="round")
+
+
+class Freccia(tk.Canvas):
+    """Tasto indietro/avanti: il cerchio verde con la freccia bianca del gestore file (tema nuoveXT2); disegnato a mano se il tema manca."""
+    def __init__(self, master, nome, comando, sfondo=HDR, lato_=38):
+        super().__init__(master, width=lato_, height=lato_, bg=sfondo, highlightthickness=0, cursor="arrow")
+        self.nome, self.cmd, self.L, self.attivo, self.sopra = nome, comando, lato_, False, False
+        self.img = None
+        for d in ("24x24", "22x22"):
+            f = "%s/%s/actions/%s.png" % (TEMA_ICONE, d, nome)
+            if os.path.exists(f):
+                try:
+                    self.img = tk.PhotoImage(file=f)
+                    break
+                except tk.TclError:
+                    pass
+        self.bind("<Enter>", lambda e: self._h(True))
+        self.bind("<Leave>", lambda e: self._h(False))
+        self.bind("<ButtonRelease-1>", self._click)
+        self.disegna()
+
+    def _h(self, v):
+        self.sopra = v
+        self.disegna()
+
+    def _click(self, e):
+        if self.attivo and self.cmd and 0 <= e.x <= self.L and 0 <= e.y <= self.L:
+            self.cmd()
+
+    def disegna(self):
+        self.delete("all")
+        c = self.L // 2
+        if self.sopra and self.attivo:
+            rrect(self, 1, 1, self.L - 1, self.L - 1, 8, fill=HOV, outline="")
+        if self.attivo and self.img:
+            self.create_image(c, c, image=self.img)
+            return
+        r = 11
+        ver = -1 if "previous" in self.nome else 1
+        if self.attivo:
+            self.create_oval(c - r, c - r, c + r, c + r, fill="#5ab82e", outline="#3f8f1c", width=2)
+            col = "#ffffff"
+        else:
+            self.create_oval(c - r, c - r, c + r, c + r, fill="#e6eaf0", outline="#cdd4de", width=2)
+            col = "#ffffff"
+        pts = [c + ver * 6, c, c - ver * 1, c - 6, c - ver * 1, c - 2.5, c - ver * 6, c - 2.5,
+               c - ver * 6, c + 2.5, c - ver * 1, c + 2.5, c - ver * 1, c + 6]
+        self.create_polygon(pts, fill=col, outline="")
+
+    def imposta(self, attivo=None):
+        if attivo is not None:
+            self.attivo = attivo
+            self.config(cursor="hand2" if attivo else "arrow")
+        self.disegna()
+
+
+# ---- tabella dei programmi
+def riga(parent, a, tw, colid, ultima=False):
+    h = 56
+    c = tk.Canvas(parent, width=tw, height=h, bg=BG, highlightthickness=0, cursor="hand2")
+    fondo = c.create_rectangle(0, 0, tw, h, fill=BG, outline="")
+    tessera(c, 12, 8, 40, a)
+    fn, fd = font(14, True), font(12)
+    limite = (colid if colid else tw - 110) - 64 - 12
+    c.create_text(64, 19, text=tagliaN(nome_app(a), fn, limite), font=fn, fill=TXT, anchor="w")
+    c.create_text(64, 39, text=tagliaN(a[3 + idx()], fd, limite), font=fd, fill=SUB, anchor="w")
+    if colid:
+        c.create_text(colid, h // 2, text=tagliaN(a[1] if a[1] != "maginat:sviluppo" else "maginat-sviluppo", fm(11), tw - 110 - colid - 12), font=fm(11), fill=TXT, anchor="w")
+    if a[1] in stato["inst"]:
+        spunta(c, tw - 96, h // 2, VERDE, 2)
+        c.create_text(tw - 86, h // 2, text=t("installato", "installed", "instalado"), font=font(12), fill=TXT, anchor="w")
+    c.create_line(0, h - 1, tw, h - 1, fill=LINE2)
+    c.bind("<Enter>", lambda e: c.itemconfig(fondo, fill=HOV))
+    c.bind("<Leave>", lambda e: c.itemconfig(fondo, fill=BG))
+    c.bind("<Button-1>", lambda e: vai("dettaglio", id=a[1]))
+    return c
+
+
+def tabella(parent, apps, W):
+    tw = W - 36
+    colid = (tw - 110 - min(300, int(tw * 0.40))) if tw >= 540 else 0
+    cont = tk.Frame(parent, bg=LINE, padx=1, pady=1)
+    cont.pack(anchor="n", padx=18, pady=(0, 18))
+    tw -= 2
+    intest = tk.Canvas(cont, width=tw, height=30, bg=HDR, highlightthickness=0)
+    intest.pack()
+    c1, c2, c3 = T_COL[idx()]
+    intest.create_text(12, 15, text=c1, font=font(12, True), fill=TXT, anchor="w")
+    if colid:
+        intest.create_text(colid, 15, text=c2, font=font(12, True), fill=TXT, anchor="w")
+    intest.create_text(tw - 96, 15, text=c3, font=font(12, True), fill=TXT, anchor="w")
+    intest.create_line(0, 29, tw, 29, fill=LINE)
+    for i, a in enumerate(apps):
+        riga(cont, a, tw, colid, i == len(apps) - 1).pack()
+
+
+def titolo_sez(parent, testo, extra=None):
+    fr = tk.Frame(parent, bg=PAG)
+    fr.pack(fill="x", padx=18, pady=(18, 10))
+    tk.Label(fr, text=testo, font=font(20, True), fg=TXT, bg=PAG).pack(side="left")
+    if extra:
+        tk.Label(fr, text=extra, font=fm(12), fg=TXT, bg=PAG).pack(side="right")
+
+
+# ---- barra laterale
+def disegna_lato(e=None):
+    c = lato
+    c.delete("all")
+    h = max(c.winfo_height(), 300)
+    v, p = stato["vista"], stato["p"]
+    sel = "home" if v == "home" else (p.get("k") if v == "cat" else None)
+    y = 10
+    c._zone = []
+    for i, voce in enumerate(VOCI):
+        if voce is None:
+            c.create_line(14, y + 6, LARG_LATO - 14, y + 6, fill=LINE)
+            y += 14
+            continue
+        k, im = voce
+        if k == sel:
+            rrect(c, 8, y, LARG_LATO - 8, y + 36, 6, fill=SELE, outline="")
+        elif hov["i"] == i:
+            rrect(c, 8, y, LARG_LATO - 8, y + 36, 6, fill=HOV, outline="")
+        if ico(im):
+            c.create_image(30, y + 18, image=ico(im))
+        c.create_text(52, y + 18, text=nome_cat(k), font=font(14, k == sel), fill=TXT, anchor="w")
+        if k != "home":
+            c.create_text(LARG_LATO - 18, y + 18, text=str(n_cat(k)), font=fm(11), fill=TXT, anchor="e")
+        c._zone.append((y, y + 36, k, i))
+        y += 38
+    c.create_text(16, h - 38, text="flathub · --user", font=fm(11), fill=TXT, anchor="w")
+    c.create_text(16, h - 20, text="%d %s" % (len(APPS), T_PROG[idx()]), font=fm(11), fill=TXT, anchor="w")
+
+
+def lato_zona(y):
+    for y1, y2, k, i in getattr(lato, "_zone", []):
+        if y1 <= y < y2:
+            return k, i
+    return None, None
+
+
+def lato_muovi(e):
+    k, i = lato_zona(e.y)
+    if i != hov["i"]:
+        hov["i"] = i
+        lato.config(cursor="hand2" if i is not None else "")
+        disegna_lato()
+
+
+def lato_esce(e):
+    if hov["i"] is not None:
+        hov["i"] = None
+        disegna_lato()
+
+
+def lato_clic(e):
+    k, i = lato_zona(e.y)
+    if k is None:
+        return
+    azzera_ricerca(False)
+    if k == "home":
+        vai("home")
+    else:
+        vai("cat", k=k)
+
+
+# ---- viste
+def v_home(W):
+    titolo_sez(lista_fr, T_EVID[idx()], "flathub · %d %s · %d %s" % (len(APPS), T_PROG[idx()], len(stato["inst"]), t("installati", "installed", "instalados")))
+    tabella(lista_fr, [APP_ID[i] for i in IN_EVIDENZA], W)
+
+
+def v_cat(W, k):
+    if k == "inst":
+        apps = [a for a in APPS if a[1] in stato["inst"]]
+        noti = {a[1] for a in APPS}
+        apps += [(i.split(".")[-1], i, "online", "", "", "") for i in sorted(stato["inst"]) if i not in noti]
+    else:
+        apps = [a for a in APPS if k == "tutti" or a[2] == k]
+    titolo_sez(lista_fr, nome_cat(k), "%d %s" % (len(apps), T_PROG[idx()]))
+    if apps:
+        tabella(lista_fr, apps, W)
+    else:
+        tk.Label(lista_fr, text=t("Nessun programma installato.", "No programs installed.", "Ningún programa instalado."), font=font(14), fg=TXT, bg=PAG).pack(pady=30)
+
+
+def v_cerca(W):
+    if stato["online"] is not None:
+        apps = stato["online"]
+        titolo_sez(lista_fr, t("Risultati su Flathub", "Results on Flathub", "Resultados en Flathub"), "%d" % len(apps))
+    else:
+        q = stato["q"].strip().lower()
+        apps = [a for a in APPS if q in nome_app(a).lower() or q in a[3 + idx()].lower() or q in a[1].lower()]
+        titolo_sez(lista_fr, t("Risultati", "Results", "Resultados"), "%d" % len(apps))
+    if apps:
+        tabella(lista_fr, apps, W)
+    else:
+        tk.Label(lista_fr, text=t("Nessun programma trovato.", "No programs found.", "No se encontró ningún programa."), font=font(14), fg=TXT, bg=PAG).pack(pady=30)
+    if stato["online"] is None and stato["q"].strip():
+        fr = tk.Frame(lista_fr, bg=PAG)
+        fr.pack(fill="x", pady=14)
+        Bottone(fr, t("Non lo trovi? Cerca su Flathub", "Can't find it? Search Flathub", "¿No lo encuentras? Busca en Flathub"), cerca_online, "bordo", sfondo=PAG).pack()
+
+
+infoq = queue.Queue()
+
+
+def leggi_info(idapp, inst, tok):
+    """Legge da flatpak i dati tecnici del programma (in un thread: puo' volerci qualche secondo)."""
+    out = {}
+    try:
+        env = dict(os.environ, LC_ALL="C", LANG="C")
+        if inst:
+            cmd = ["flatpak", "info", "--user", idapp]
+        elif internet_ok():
+            cmd = ["flatpak", "remote-info", "--user", "flathub", idapp]
+        else:
+            cmd = None
+        if cmd:
+            o = subprocess.run(cmd, capture_output=True, text=True, timeout=45, env=env).stdout
+            for r in o.splitlines():
+                if ":" in r:
+                    k, v = r.split(":", 1)
+                    out[k.strip()] = v.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    infoq.put((tok, out))
+
+
+def v_dettaglio(W, idapp):
+    a = APP_ID.get(idapp) or next((x for x in (stato["online"] or []) if x[1] == idapp), None)
+    if a is None:
+        a = (idapp.split(".")[-1], idapp, "online", "", "", "")
+    w = min(W - 36, 820)
+    svil = a[1] == "maginat:sviluppo"
+    inst = a[1] in stato["inst"]
+    if svil:
+        inst = os.path.exists("/usr/lib/gcc") and os.path.exists("/usr/include/stdio.h")
+    rid = "maginat-sviluppo" if svil else a[1]
+    box = tk.Frame(lista_fr, bg=PAG)
+    box.pack(anchor="n", padx=18, pady=(18, 18))
+    c = tk.Canvas(box, width=w, height=150, bg=PAG, highlightthickness=0)
+    c.pack()
+    tessera(c, 0, 4, 80, a)
+    c.create_text(102, 20, text=tagliaN(nome_app(a), font(24, True), w - 120), font=font(24, True), fill=TXT, anchor="w")
+    c.create_text(102, 52, text=tagliaN(a[3 + idx()], font(14), w - 120), font=font(14), fill=TXT, anchor="w")
+    c.create_text(124 if inst else 102, 78, text=t("installato", "installed", "instalado") if inst else t("non installato", "not installed", "no instalado"), font=fm(12), fill=TXT, anchor="w")
+    if inst:
+        spunta(c, 112, 78, VERDE, 2)
+    bt = tk.Frame(c, bg=PAG)
+    if inst:
+        if not svil:
+            Bottone(bt, t("Apri", "Open", "Abrir"), lambda: apri_app(a[1]), "pieno", larghezza=120, altezza=36, sfondo=PAG, px=14).pack(side="left")
+            Bottone(bt, t("Rimuovi", "Remove", "Quitar"), lambda: rimuovi(a), "bordo", larghezza=110, altezza=36, sfondo=PAG, px=14).pack(side="left", padx=(10, 0))
+    else:
+        Bottone(bt, t("Installa", "Install", "Instalar"), lambda: installa(a[1]), "pieno", larghezza=140, altezza=36, sfondo=PAG, px=14).pack(side="left")
+    c.create_window(102, 140, window=bt, anchor="sw")
+    tk.Label(box, text=t("Dettagli tecnici", "Technical details", "Detalles técnicos"), font=font(16, True), fg=TXT, bg=PAG, anchor="w").pack(fill="x", pady=(6, 8))
+    cat = CAT_NOME[a[2]][idx()] if a[2] in CAT_NOME else "Flathub"
+    righe = [("ID", rid, None), (t("Categoria", "Category", "Categoría"), cat, None),
+             (t("Origine", "Source", "Origen"), "Maginat" if svil else "flathub (--user)", None)]
+    if not svil:
+        righe += [(t("Versione", "Version", "Versión"), "…", "Version"), (t("Licenza", "License", "Licencia"), "…", "License"),
+                  ("Runtime", "…", "Runtime"), (t("Ramo", "Branch", "Rama"), "…", "Branch"),
+                  (t("Dimensione installata", "Installed size", "Tamaño instalado"), "…", "Installed")]
+        if not inst:
+            righe.append((t("Da scaricare", "Download size", "A descargar"), "…", "Download"))
+        righe.append(("Commit", "…", "Commit"))
+    else:
+        righe.append((t("Dimensione", "Size", "Tamaño"), t("circa 400 MB", "about 400 MB", "unos 400 MB"), None))
+    tb = tk.Frame(box, bg=LINE, padx=1, pady=1)
+    tb.pack(fill="x")
+    lab = {}
+    for i, (k, v, chiave) in enumerate(righe):
+        r = tk.Frame(tb, bg=BG)
+        r.pack(fill="x", pady=(0, 1) if i < len(righe) - 1 else 0)
+        tk.Label(r, text=k, font=font(13, True), fg=TXT, bg=BG, anchor="w", width=22).pack(side="left", padx=(14, 0), pady=7)
+        lb = tk.Label(r, text=v, font=fm(12), fg=TXT, bg=BG, anchor="w", justify="left", wraplength=max(w - 330, 200))
+        lb.pack(side="left", fill="x", expand=True, pady=7)
+        if chiave:
+            lab[chiave] = lb
+    tk.Label(box, text=t("Comandi equivalenti", "Equivalent commands", "Comandos equivalentes"), font=font(16, True), fg=TXT, bg=PAG, anchor="w").pack(fill="x", pady=(18, 8))
+    if svil:
+        cmdt = "sudo /usr/sbin/maginat-sviluppo-installa"
+    else:
+        cmdt = "flatpak install --user -y flathub %s\nflatpak run %s\nflatpak uninstall --user -y %s" % (rid, rid, rid)
+    tk.Label(box, text=cmdt, font=fm(12), fg=TXT, bg=HDR, anchor="w", justify="left", padx=14, pady=10, highlightthickness=1, highlightbackground=LINE).pack(fill="x")
+    if svil:
+        return
+    stato["tok"] = stato.get("tok", 0) + 1
+    tok = stato["tok"]
+    threading.Thread(target=leggi_info, args=(rid, inst, tok), daemon=True).start()
+
+    def controlla():
+        if stato["tok"] != tok or stato["vista"] != "dettaglio":
+            return
+        try:
+            while True:
+                tk_, out = infoq.get_nowait()
+                if tk_ != tok:
+                    continue
+                for chiave, lb in lab.items():
+                    try:
+                        val = out.get(chiave) or out.get("Installed size" if chiave == "Installed" else chiave) or "—"
+                        if chiave == "Commit" and val != "—":
+                            val = val[:16]
+                        lb.config(text=val)
+                    except tk.TclError:
+                        return
+                return
+        except queue.Empty:
+            pass
+        root.after(200, controlla)
+    root.after(200, controlla)
+
+
+def rimuovi(a):
+    nome = nome_app(a)
+    if dialogo(root, "Maginat Store", t("Rimuovere %s dal computer?", "Remove %s from this computer?", "¿Quitar %s del ordenador?") % nome,
+               [(t("Annulla", "Cancel", "Cancelar"), 0, "bordo"), (t("Rimuovi", "Remove", "Quitar"), 1, "pieno")], "avviso") != 1:
+        return
+    esegui_n(t("Rimozione", "Removing", "Quitando"), ["flatpak", "uninstall", "--user", "-y", a[1]], alla_fine=aggiorna_installati)
+
+
+def mostra(tieni=False):
+    for w in lista_fr.winfo_children():
+        w.destroy()
+    W = max(cv.winfo_width(), 480)
+    timer["w"] = W
+    v, p = stato["vista"], stato["p"]
+    if v == "home":
+        v_home(W)
+    elif v == "cat":
+        v_cat(W, p["k"])
+    elif v == "cerca":
+        v_cerca(W)
+    else:
+        v_dettaglio(W, p["id"])
+    if btn_ind:
+        btn_ind.imposta(attivo=bool(stato["nav"]))
+        btn_av.imposta(attivo=bool(stato["avanti"]))
+    if lato is not None:
+        disegna_lato()
+    if not tieni:
+        cv.yview_moveto(0)
+    lista_fr.update_idletasks()
+    cv.configure(scrollregion=cv.bbox("all"))
+
+
+def vai(v, **p):
+    if (v, p) != (stato["vista"], stato["p"]):
+        stato["nav"].append((stato["vista"], stato["p"]))
+        stato["vista"], stato["p"] = v, p
+        stato["avanti"] = []
+    mostra()
+
+
+def indietro():
+    if not stato["nav"]:
+        return
+    if stato["vista"] == "cerca":
+        azzera_ricerca(False)
+    else:
+        stato["avanti"].append((stato["vista"], stato["p"]))
+    stato["vista"], stato["p"] = stato["nav"].pop()
+    if stato["vista"] == "cerca" and not stato["q"].strip():
+        stato["vista"], stato["p"] = "home", {}
+    mostra()
+
+
+def avanti():
+    if not stato["avanti"]:
+        return
+    stato["nav"].append((stato["vista"], stato["p"]))
+    stato["vista"], stato["p"] = stato["avanti"].pop()
+    mostra()
+
+
+def azzera_ricerca(mostrare=True):
+    stato["q"] = ""
+    stato["online"] = None
+    if sv is not None and not fl["ph"]:
+        fl["skip"] = True
+        sv.set("")
+        fl["skip"] = False
+
+
+fl = {"ph": True}
+sv = None
+btn_ind = None
+btn_av = None
+
+
+def main():
+    global root, lista_fr, cv, sv, btn_ind, btn_av, lato
+    root = finestra("Maginat Store", 900, 660, True)
+    root.minsize(640, 460)
+    stato["inst"] = installati()
+    hd = tk.Frame(root, bg=HDR)
+    hd.pack(fill="x")
+    # frecce indietro / avanti (verdi, come nel gestore file)
+    btn_ind = Freccia(hd, "go-previous", indietro)
+    btn_ind.pack(side="left", padx=(14, 0), pady=12)
+    btn_av = Freccia(hd, "go-next", avanti)
+    btn_av.pack(side="left", padx=(0, 10), pady=12)
+    Bottone(hd, t("Aggiorna tutto", "Update all", "Actualizar todo"), aggiorna_tutto, "bordo", sfondo=HDR, altezza=38).pack(side="right", padx=14, pady=12)
+    sc = tk.Canvas(hd, height=38, bg=HDR, highlightthickness=0)
+    sc.pack(side="left", fill="x", expand=True, pady=12)
+    sv = tk.StringVar()
+    en = tk.Entry(sc, textvariable=sv, relief="flat", bd=0, bg="#ffffff", fg=TXT, insertbackground=TXT, font=font(14), highlightthickness=0)
+    lente(sc, 22, 19, GRIGIO)
+    win = sc.create_window(42, 20, window=en, anchor="w", width=300, height=26)
+    fondo = [None]
+
+    def ridisegna_cerca(e=None):
+        w = max(sc.winfo_width(), 120)
+        if fondo[0]:
+            sc.delete(fondo[0])
+        fondo[0] = rrect(sc, 1, 1, w - 1, 37, 19, fill="#ffffff", outline="#c5cedb")
+        sc.tag_lower(fondo[0])
+        sc.itemconfigure(win, width=max(w - 62, 60))
+    sc.bind("<Configure>", ridisegna_cerca)
+    seg = t("Cerca programmi…", "Search apps…", "Buscar programas…")
+
+    def cambia(*_):
+        if fl["ph"] or fl.get("skip"):
+            return
+        stato["q"] = sv.get()
+        stato["online"] = None
+        if stato["q"].strip():
+            if stato["vista"] != "cerca":
+                stato["nav"].append((stato["vista"], stato["p"]))
+                stato["vista"], stato["p"] = "cerca", {}
+            mostra()
+        elif stato["vista"] == "cerca":
+            stato["vista"], stato["p"] = stato["nav"].pop() if stato["nav"] else ("home", {})
+            mostra()
+
+    def entra(e):
+        if fl["ph"]:
+            fl["ph"] = False
+            en.delete(0, "end")
+            en.config(fg=TXT)
+
+    def esce(e):
+        if not sv.get():
+            fl["ph"] = True
+            en.insert(0, seg)
+            en.config(fg=GRIGIO)
+    en.insert(0, seg)
+    en.config(fg=GRIGIO)
+    sv.trace_add("write", cambia)
+    en.bind("<FocusIn>", entra)
+    en.bind("<FocusOut>", esce)
+    en.bind("<Return>", lambda e: cerca_online())
+    tk.Frame(root, bg=LINE, height=1).pack(fill="x")
+    corpo = tk.Frame(root, bg=PAG)
+    corpo.pack(fill="both", expand=True)
+    lato = tk.Canvas(corpo, width=LARG_LATO, bg=SIDE, highlightthickness=0)
+    lato.pack(side="left", fill="y")
+    tk.Frame(corpo, bg=LINE, width=1).pack(side="left", fill="y")
+    lato.bind("<Configure>", disegna_lato)
+    lato.bind("<Motion>", lato_muovi)
+    lato.bind("<Leave>", lato_esce)
+    lato.bind("<Button-1>", lato_clic)
+    area = tk.Frame(corpo, bg=PAG)
+    area.pack(side="left", fill="both", expand=True)
+    cv = tk.Canvas(area, bg=PAG, highlightthickness=0)
+    stile = ttk.Style()
+    try:
+        stile.theme_use("clam")
+    except tk.TclError:
+        pass
+    stile.configure("M.Vertical.TScrollbar", troughcolor=PAG, background="#c5cedb", bordercolor=HDR, lightcolor="#c5cedb", darkcolor="#c5cedb", arrowsize=0, gripcount=0, relief="flat", width=10)
+    stile.layout("M.Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [("Vertical.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
+    sb = ttk.Scrollbar(area, orient="vertical", command=cv.yview, style="M.Vertical.TScrollbar")
+    cv.configure(yscrollcommand=sb.set)
+    sb.pack(side="right", fill="y")
+    cv.pack(side="left", fill="both", expand=True)
+    lista_fr = tk.Frame(cv, bg=PAG)
+    fin = cv.create_window(0, 0, window=lista_fr, anchor="nw")
+    rid = {"id": None}
+
+    def al_ridimensionare(e):
+        cv.itemconfig(fin, width=e.width)
+        if abs(e.width - timer["w"]) > 24 and lista_fr.winfo_children():
+            if rid["id"]:
+                root.after_cancel(rid["id"])
+            rid["id"] = root.after(150, lambda: mostra(True))
+    cv.bind("<Configure>", al_ridimensionare)
+    lista_fr.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
+
+    def rotella(e):
+        if e.num == 4 or e.delta > 0:
+            cv.yview_scroll(-3, "units")
+        else:
+            cv.yview_scroll(3, "units")
+    root.bind_all("<Button-4>", rotella)
+    root.bind_all("<Button-5>", rotella)
+    root.bind_all("<MouseWheel>", rotella)
+    root.bind("<Alt-Left>", lambda e: indietro())
+    root.bind("<Alt-Right>", lambda e: avanti())
+    root.bind("<BackSpace>", lambda e: indietro() if root.focus_get() is not en else None)
+    root.update_idletasks()
+    mostra()
+    try:
+        subprocess.Popen(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub", FLATHUB], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+    try:
+        cmd = open("/proc/cmdline").read()
+    except OSError:
+        cmd = ""
+    if " root=" not in cmd and "maginat.persist" not in cmd and not os.path.exists("/tmp/.maginat-negozio-live"):
+        try:
+            open("/tmp/.maginat-negozio-live", "w").close()
+        except OSError:
+            pass
+        root.after(300, lambda: dialogo(root, "Maginat Store",
+                   t("Sessione live: i programmi installati dal Negozio si perdono al riavvio.\n\nPer tenerli installa Maginat sul disco o usa la persistenza.",
+                     "Live session: programs installed from the Store are lost when you restart.\n\nTo keep them, install Maginat to disk or use persistence.",
+                     "Sesión live: los programas instalados desde la Tienda se pierden al reiniciar.\n\nPara conservarlos, instala Maginat en el disco o usa la persistencia."),
+                   [("OK", 1, "pieno")], "avviso"))
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

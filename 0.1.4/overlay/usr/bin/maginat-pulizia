@@ -1,0 +1,100 @@
+#!/usr/bin/python3
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+import os, shutil, sys
+sys.path.insert(0, "/usr/share/maginat")
+import tkinter as tk
+from maginat_ui import *
+
+HOME = os.path.expanduser("~")
+VOCI = [
+    (t("Cestino", "Trash", "Papelera"), "🗑", [HOME + "/.local/share/Trash/files", HOME + "/.local/share/Trash/info"]),
+    (t("Cache dei programmi", "Program cache", "Caché de los programas"), "▤", [HOME + "/.cache"]),
+]
+
+
+def dim(p):
+    tot = 0
+    for r, ds, fs in os.walk(p, onerror=lambda e: None):
+        for f in fs:
+            try:
+                tot += os.lstat(os.path.join(r, f)).st_size
+            except OSError:
+                pass
+    return tot
+
+
+def fmt(n):
+    for u in ("B", "KB", "MB", "GB"):
+        if n < 1024 or u == "GB":
+            return ("%d %s" % (n, u)) if u == "B" else ("%.1f %s" % (n, u))
+        n /= 1024.0
+
+
+def svuota(p):
+    if not os.path.isdir(p):
+        return
+    for nome in os.listdir(p):
+        x = os.path.join(p, nome)
+        try:
+            if os.path.isdir(x) and not os.path.islink(x):
+                shutil.rmtree(x, ignore_errors=True)
+            else:
+                os.remove(x)
+        except OSError:
+            pass
+
+
+def main():
+    r = finestra(t("Pulizia", "Cleanup", "Limpieza"), 420, 380)
+    intestazione(r, t("Pulizia", "Cleanup", "Limpieza"), t("Scegli cosa svuotare", "Choose what to empty", "Elige qué vaciar"))
+    corpo = tk.Frame(r, bg=BG)
+    corpo.pack(fill="both", expand=True, padx=18, pady=14)
+    tot_lb = tk.Label(r, text="", font=font(12), fg=GRIGIO, bg=BG)
+    dati = []
+    for nome, ic, paths in VOCI:
+        dati.append({"nome": nome, "paths": paths, "dim": sum(dim(p) for p in paths), "on": True})
+
+    def somma():
+        n = sum(d["dim"] for d in dati if d["on"])
+        tot_lb.config(text=t("Spazio da liberare: ", "Space to free: ", "Espacio a liberar: ") + fmt(n))
+        pulisci.imposta(attivo=any(d["on"] for d in dati))
+
+    def riga(d):
+        cv = tk.Canvas(corpo, width=384, height=50, bg=BG, highlightthickness=0, cursor="hand2")
+        cv.pack(pady=4)
+
+        def disegna():
+            cv.delete("all")
+            rrect(cv, 1, 1, 383, 49, 11, fill=BG, outline="#e1e6ee")
+            rrect(cv, 14, 15, 34, 35, 6, fill=BLU if d["on"] else BG, outline=BLU if d["on"] else "#b8c2d3", width=1)
+            if d["on"]:
+                cv.create_line(19, 25, 23, 30, 30, 20, fill="#fff", width=2.5, capstyle="round", joinstyle="round")
+            cv.create_text(48, 25, text=d["nome"], anchor="w", font=font(14), fill=TXT)
+            cv.create_text(368, 25, text=fmt(d["dim"]), anchor="e", font=font(13), fill=GRIGIO)
+
+        def tocca(e):
+            d["on"] = not d["on"]
+            disegna()
+            somma()
+        cv.bind("<Button-1>", tocca)
+        disegna()
+    for d in dati:
+        riga(d)
+    tot_lb.pack(anchor="w", padx=24)
+
+    def pulisci_ora():
+        prima = shutil.disk_usage(HOME).free
+        for d in dati:
+            if d["on"]:
+                for p in d["paths"]:
+                    svuota(p)
+        liberati = max(0, shutil.disk_usage(HOME).free - prima)
+        dialogo(r, t("Pulizia", "Cleanup", "Limpieza"), t("Fatto. Spazio liberato: ", "Done. Space freed: ", "Hecho. Espacio liberado: ") + fmt(liberati), [("OK", 1, "pieno")], "ok")
+        r.destroy()
+    b = barra_bottoni(r, [(t("Annulla", "Cancel", "Cancelar"), r.destroy, "bordo"), (t("Pulisci", "Clean", "Limpiar"), pulisci_ora, "pieno")])
+    pulisci = b[0]
+    somma()
+    r.mainloop()
+
+
+main()

@@ -1,0 +1,213 @@
+#!/usr/bin/python3
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+# Comandi Maginat: i comandi "magi" piu' usati; si sceglie una riga e si esegue in un terminale. Stile tecnico piatto (come il Negozio).
+import sys, shutil, subprocess
+sys.path.insert(0, "/usr/share/maginat")
+import tkinter as tk
+import maginat_ui
+getattr(maginat_ui, "stile_nero", lambda: None)()  # Liberation Serif, testi neri
+from maginat_ui import *
+
+# ---- stile tecnico piatto (lo stesso del Negozio): fascia grigio-azzurra, tabelle a righe sottili, identificatori in DejaVu Sans Mono
+from tkinter import font as tkfont
+MONO = "DejaVu Sans Mono"
+SELE = "#dfe8f8"
+HOV = "#eef3fb"
+_fm = {}
+
+
+def fm(px, bold=False):
+    k = (px, bold)
+    if k not in _fm:
+        _fm[k] = tkfont.Font(family=MONO, size=-px, weight="bold" if bold else "normal")
+    return _fm[k]
+
+
+def testata(parent, titolo, sotto):
+    hd = tk.Frame(parent, bg=HDR)
+    hd.pack(fill="x")
+    img = immagine("logo-40.png")
+    if img:
+        hd._img = img
+        tk.Label(hd, image=img, bg=HDR).pack(side="left", padx=(16, 10), pady=10)
+    col = tk.Frame(hd, bg=HDR)
+    col.pack(side="left", pady=10)
+    tk.Label(col, text=titolo, font=font(18, True), fg=TXT, bg=HDR).pack(anchor="w")
+    tk.Label(col, text=sotto, font=fm(11), fg=SUB, bg=HDR).pack(anchor="w", pady=(1, 0))
+    tk.Frame(parent, bg=LINE, height=1).pack(fill="x")
+    return hd
+
+
+def titolo_sez(parent, testo, extra=None, bg=BG):
+    fr = tk.Frame(parent, bg=bg)
+    fr.pack(fill="x", pady=(0, 6))
+    tk.Label(fr, text=testo, font=font(16, True), fg=TXT, bg=bg).pack(side="left")
+    if extra:
+        tk.Label(fr, text=extra, font=fm(11), fg=SUB, bg=bg).pack(side="right")
+    return fr
+
+
+class Intest(tk.Canvas):
+    """Riga di intestazione di tabella. cols: [(x, testo)]; x < 0 = allineato a destra a w+x."""
+    def __init__(self, master, cols):
+        super().__init__(master, height=30, bg=HDR, highlightthickness=0)
+        self.cols = cols
+        self.bind("<Configure>", lambda e: self.ridisegna())
+
+    def ridisegna(self):
+        self.delete("all")
+        w = max(self.winfo_width(), 60)
+        for x, tx in self.cols:
+            if x >= 0:
+                self.create_text(x, 15, text=tx, font=font(12, True), fill=TXT, anchor="w")
+            else:
+                self.create_text(w + x, 15, text=tx, font=font(12, True), fill=TXT, anchor="e")
+        self.create_line(0, 29, w, 29, fill=LINE)
+
+
+class RigaT(tk.Canvas):
+    """Riga di tabella: sfondo piatto, filetto sotto, evidenziata al passaggio e alla selezione. disegna(canvas, w, h) scrive il contenuto."""
+    def __init__(self, master, altezza, disegna, scegli=None, doppio=None, cursore="hand2"):
+        super().__init__(master, height=altezza, bg=BG, highlightthickness=0, cursor=cursore)
+        self.h, self.dis, self.sel, self.sopra = altezza, disegna, False, False
+        self.bind("<Configure>", lambda e: self.ridisegna())
+        if scegli:
+            self.bind("<Enter>", lambda e: self._ov(True))
+            self.bind("<Leave>", lambda e: self._ov(False))
+            self.bind("<Button-1>", lambda e: scegli(self))
+        if doppio:
+            self.bind("<Double-Button-1>", lambda e: doppio(self))
+
+    def _ov(self, v):
+        self.sopra = v
+        self.ridisegna()
+
+    def imposta(self, sel):
+        self.sel = sel
+        self.ridisegna()
+
+    def ridisegna(self):
+        self.delete("all")
+        w = max(self.winfo_width(), 60)
+        self.create_rectangle(0, 0, w, self.h, fill=SELE if self.sel else (HOV if self.sopra else BG), outline="")
+        self.create_line(0, self.h - 1, w, self.h - 1, fill=LINE2)
+        self.dis(self, w, self.h)
+
+
+def spunta(c, cx, cy, col="#000000", sp=2):
+    c.create_line(cx - 4, cy, cx - 1, cy + 3, cx + 5, cy - 4, fill=col, width=sp, capstyle="round", joinstyle="round")
+
+
+# (icona, colore, comando, argomento o None, descrizione it, en, es, chiede la password?)
+COMANDI = [
+ ("⟳", "#2f6fd6", "magi up", None, "Cerca gli aggiornamenti", "Look for updates", "Busca actualizaciones", False),
+ ("⬆", "#2c9d52", "magi ug", None, "Installa gli aggiornamenti", "Install the updates", "Instala las actualizaciones", True),
+ ("↶", "#d98a10", "magi un", None, "Annulla l'ultimo aggiornamento", "Undo the last update", "Deshace la última actualización", True),
+ ("▤", "#2f6fd6", "magi ls", None, "Elenca i pacchetti installati", "List the installed packages", "Lista los paquetes instalados", False),
+ ("ℹ", "#5b6b8c", "magi info", "NOME", "Dettagli di un pacchetto", "Package details", "Detalles de un paquete", False),
+ ("▣", "#7a56c8", "magi st", None, "Stato del sistema", "System status", "Estado del sistema", False),
+ ("✦", "#d98a10", "magi clean", None, "Libera spazio sul disco", "Free disk space", "Libera espacio en el disco", True),
+ ("◈", "#2f6fd6", "magi ver", None, "Versione di Maginat", "Maginat version", "Versión de Maginat", False),
+]
+
+sel = {"riga": None, "dati": None}
+
+
+def terminale(cmd):
+    chiusura = t("Premi Invio per chiudere", "Press Enter to close", "Pulsa Intro para cerrar")
+    corpo = '%s; echo; read -r -p "%s" _' % (cmd, chiusura)
+    for term, args in (("xfce4-terminal", ["xfce4-terminal", "-x", "bash", "-c", corpo]), ("xterm", ["xterm", "-e", "bash", "-c", corpo])):
+        if shutil.which(term):
+            subprocess.Popen(args)
+            return True
+    return False
+
+
+def main():
+    r = finestra(t("Comandi Maginat", "Maginat commands", "Comandos Maginat"), 660, 650, True)
+    r.minsize(560, 600)
+    testata(r, t("Comandi Maginat", "Maginat commands", "Comandos Maginat"), "magi · " + t("%d comandi", "%d commands", "%d comandos") % len(COMANDI))
+    piedef = piede(r)
+    corpo = tk.Frame(r, bg=BG)
+    corpo.pack(fill="both", expand=True, padx=20, pady=14)
+    titolo_sez(corpo, t("Comandi", "Commands", "Comandos"), t("scegli una riga · doppio clic per eseguire", "pick a row · double-click to run", "elige una fila · doble clic para ejecutar"))
+
+    # ---- parte bassa: comando completo, valore richiesto, Esegui
+    fr_cmd = tk.Frame(piedef, bg=FT)
+    fr_cmd.pack(fill="x", padx=20, pady=(12, 0))
+    cmdt = tk.Label(fr_cmd, text="—", font=fm(13, True), fg=TXT, bg=HDR, anchor="w", justify="left", padx=14, pady=8, highlightthickness=1, highlightbackground=LINE)
+    cmdt.pack(fill="x")
+    fr_b = tk.Frame(piedef, bg=FT)
+    fr_b.pack(fill="x", padx=20, pady=(8, 12))
+    nota = tk.Label(fr_b, text=t("Scegli un comando.", "Pick a command.", "Elige un comando."), font=font(12), fg=TXT, bg=FT, anchor="w", justify="left")
+    arg = tk.StringVar()
+    ent = tk.Entry(fr_b, textvariable=arg, font=fm(13), relief="flat", bg="#ffffff", fg=TXT, insertbackground=TXT,
+                   highlightthickness=1, highlightbackground="#000000", highlightcolor="#000000", width=22)
+
+    def comando_completo():
+        d = sel["dati"]
+        if not d:
+            return None
+        c = d[2]
+        if d[3]:
+            a = arg.get().strip()
+            if not a:
+                return None
+            c += " " + (subprocess.list2cmdline([a]) if " " in a else a)
+        return c
+
+    def mostra_cmd(*_):
+        d = sel["dati"]
+        if d:
+            c = comando_completo()
+            cmdt.config(text="$ " + (c if c else d[2] + " " + d[3]))
+
+    def esegui_t():
+        c = comando_completo()
+        if not c:
+            nota.config(text=t("Scrivi prima il valore richiesto.", "Type the required value first.", "Escribe primero el valor necesario."))
+            return
+        if not terminale(c):
+            nota.config(text=t("Nessun terminale trovato.", "No terminal found.", "No se encontró ningún terminal."))
+
+    bt = Bottone(fr_b, t("Esegui", "Run", "Ejecutar"), esegui_t, "pieno", sfondo=FT)
+    bt.pack(side="right")
+    nota.pack(side="left", fill="x", expand=True)
+    bt.imposta(attivo=False)
+    arg.trace_add("write", mostra_cmd)
+
+    # ---- tabella
+    cont = tk.Frame(corpo, bg=LINE, padx=1, pady=1)
+    cont.pack(fill="x", anchor="n")
+    Intest(cont, [(12, t("Comando", "Command", "Comando")), (176, t("Descrizione", "Description", "Descripción")), (-14, t("Accesso", "Access", "Acceso"))]).pack(fill="x")
+    righe = []
+
+    def scegli(riga, d):
+        for x in righe:
+            x[0].imposta(x[0] is riga)
+        sel["riga"], sel["dati"] = riga, d
+        arg.set("")
+        pw = "   ·   " + t("chiede la password", "asks for the password", "pide la contraseña") if d[7] else ""
+        if d[3]:
+            ent.pack(side="right", ipady=4, padx=(0, 12))
+            ent.focus_set()
+            nota.config(text=t("Scrivi: ", "Type: ", "Escribe: ") + d[3] + pw)
+        else:
+            ent.pack_forget()
+            nota.config(text=t("Verrà aperto un terminale", "A terminal will open", "Se abrirá un terminal") + pw)
+        mostra_cmd()
+        bt.imposta(attivo=True)
+
+    for d in COMANDI:
+        def disegna(c, w, h, d=d):
+            c.create_text(12, h // 2, text=d[2] + ((" " + d[3]) if d[3] else ""), font=fm(13, True), fill=TXT, anchor="w")
+            c.create_text(176, h // 2, text=t(d[4], d[5], d[6]), font=font(14), fill=TXT, anchor="w")
+            c.create_text(w - 14, h // 2, text=t("password", "password", "contraseña") if d[7] else "—", font=fm(11), fill=TXT, anchor="e")
+        rg = RigaT(cont, 42, disegna, lambda rr, d=d: scegli(rr, d), lambda rr, d=d: (scegli(rr, d), None if d[3] else esegui_t()))
+        rg.pack(fill="x")
+        righe.append((rg, d))
+    ent.bind("<Return>", lambda e: esegui_t())
+    r.mainloop()
+
+
+main()
