@@ -1,0 +1,13 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Name=Volume
+Name[it]=Volume
+Name[es]=Volumen
+Comment=Maginat volume control
+Comment[it]=Controllo del volume di Maginat
+Comment[es]=Control de volumen de Maginat
+Icon=maginat
+X-XFCE-Module=maginat-volume
+X-XFCE-Internal=true
+X-XFCE-API=2.0
+X-XFCE-Unique=true

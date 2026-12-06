@@ -1,0 +1,13 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Name=Brightness
+Name[it]=Luminosità
+Name[es]=Brillo
+Comment=Maginat screen brightness
+Comment[it]=Luminosità dello schermo di Maginat
+Comment[es]=Brillo de pantalla de Maginat
+Icon=maginat
+X-XFCE-Module=maginat-luminosita
+X-XFCE-Internal=true
+X-XFCE-API=2.0
+X-XFCE-Unique=true

@@ -1,0 +1,13 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Name=Printer
+Name[it]=Stampante
+Name[es]=Impresora
+Comment=Maginat printer icon
+Comment[it]=Icona stampante di Maginat
+Comment[es]=Icono de impresora de Maginat
+Icon=maginat
+X-XFCE-Module=maginat-stampante
+X-XFCE-Internal=true
+X-XFCE-API=2.0
+X-XFCE-Unique=true

@@ -1,0 +1,13 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Name=Bluetooth
+Name[it]=Bluetooth
+Name[es]=Bluetooth
+Comment=Maginat Bluetooth
+Comment[it]=Bluetooth di Maginat
+Comment[es]=Bluetooth de Maginat
+Icon=maginat
+X-XFCE-Module=maginat-bluetooth
+X-XFCE-Internal=true
+X-XFCE-API=2.0
+X-XFCE-Unique=true

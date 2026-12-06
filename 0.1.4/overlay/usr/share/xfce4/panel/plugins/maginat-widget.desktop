@@ -1,0 +1,13 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Name=Desktop widgets
+Name[it]=Widget del desktop
+Name[es]=Widgets del escritorio
+Comment=Maginat desktop widgets (also USB notices)
+Comment[it]=Widget del desktop di Maginat (e avvisi USB)
+Comment[es]=Widgets del escritorio de Maginat (y avisos USB)
+Icon=maginat
+X-XFCE-Module=maginat-widget
+X-XFCE-Internal=false
+X-XFCE-API=2.0
+X-XFCE-Unique=true

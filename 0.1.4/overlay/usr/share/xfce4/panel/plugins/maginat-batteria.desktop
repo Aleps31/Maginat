@@ -1,0 +1,13 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Name=Battery
+Name[it]=Batteria
+Name[es]=Batería
+Comment=Maginat battery
+Comment[it]=Batteria di Maginat
+Comment[es]=Batería de Maginat
+Icon=maginat
+X-XFCE-Module=maginat-batteria
+X-XFCE-Internal=true
+X-XFCE-API=2.0
+X-XFCE-Unique=true

@@ -1,0 +1,13 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Name=Network
+Name[it]=Rete
+Name[es]=Red
+Comment=Maginat network icon
+Comment[it]=Icona di rete di Maginat
+Comment[es]=Icono de red de Maginat
+Icon=maginat
+X-XFCE-Module=maginat-rete
+X-XFCE-Internal=true
+X-XFCE-API=2.0
+X-XFCE-Unique=true
