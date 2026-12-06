@@ -103,7 +103,7 @@ Nuestros scripts de construcción y la configuración están en `build/`, `syste
 
 ## Créditos
 
-Diseñado y creado por **Alessandro Pisanu ("Aleps31")**, que construyó la base LFS y diseñó e integró todo el sistema. El código Python, C y shell se escribió y corrigió junto con Claude (Anthropic).
+Diseñado y creado por **Alessandro Pisanu ("Aleps31")**, que construyó la base LFS y diseñó e integró todo el sistema. Algunos script de imagenes y el website con el ayudo de Claude (Anthropic)
 
 ## Licencia
 
