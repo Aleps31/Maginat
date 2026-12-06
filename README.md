@@ -103,7 +103,7 @@ Our build scripts and configuration are in `build/`, `system/` and in the folder
 
 ## Credits
 
-Designed and created by **Alessandro Pisanu ("Aleps31")**, who built the LFS base and designed and integrated the whole system. The Python, C and shell code was written and fixed together with Claude (Anthropic).
+Designed and created by **Alessandro Pisanu ("Aleps31")**, who built the LFS base and designed and integrated the whole system. Some scripts and the website with the help of Claude (Anthropic)
 
 ## License
 
