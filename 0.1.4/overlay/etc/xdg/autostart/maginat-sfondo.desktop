@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Sfondo Maginat
+Exec=/usr/bin/maginat-sfondo
+NoDisplay=true
+OnlyShowIn=XFCE;

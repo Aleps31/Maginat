@@ -1,0 +1,23 @@
+#!/usr/bin/python3
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+# Richiesta della password per sudo -A. Se la finestra non parte, usa yad come prima.
+import os, sys
+sys.path.insert(0, "/usr/share/maginat")
+try:
+    from maginat_ui import finestra, password, t
+    r = finestra("Maginat", 1, 1)
+    r.withdraw()
+    p = password(r, t("Password richiesta", "Password required", "Contraseña necesaria"),
+                 t("Inserisci la tua password:", "Enter your password:", "Introduce tu contraseña:"))
+    if p is None:
+        sys.exit(1)
+    sys.stdout.write(p + "\n")
+    sys.stdout.flush()
+except SystemExit:
+    raise
+except Exception:
+    L = os.environ.get("LANG", "")
+    T, M = (("Password richiesta", "Inserisci la tua password:") if L.startswith("it") else
+            ("Contraseña necesaria", "Introduce tu contraseña:") if L.startswith("es") else
+            ("Password required", "Enter your password:"))
+    os.execvp("yad", ["yad", "--entry", "--hide-text", "--title=" + T, "--text=" + M, "--center", "--width=320"])

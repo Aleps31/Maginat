@@ -1,0 +1,158 @@
+#!/bin/bash
+# Maginat - Copyright (C) 2026 Alessandro Pisanu ("Aleps31") - GPL-2.0 (see /usr/share/licenses/COPYRIGHT)
+# magi: comando unico per aggiornare e gestire i pacchetti.  Uso: [sudo] magi COMANDO
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH
+SYS=/usr/sbin/maginat-aggiorna-sistema
+PKG=/usr/sbin/magi-pkg
+L=en; [ -r /etc/maginat-lang ] && L=$(tr -d '[:space:]' < /etc/maginat-lang)
+case "$L" in it|es) ;; *) L=en;; esac
+m() { case "$L" in it) printf '%s\n' "$2";; es) printf '%s\n' "$3";; *) printf '%s\n' "$1";; esac; }
+
+aiuto() {
+  m "magi - updates and packages   (sudo is optional: magi asks for the password itself)" \
+    "magi - aggiornamenti e pacchetti   (sudo è facoltativo: magi chiede da solo la password)" \
+    "magi - actualizaciones y paquetes   (sudo es opcional: magi pide la contraseña él mismo)"
+  echo
+  m "  magi up           look for system updates" "  magi up           cerca gli aggiornamenti di sistema" "  magi up           busca actualizaciones del sistema"
+  m "  magi ug           upgrade: download, verify and install them" "  magi ug           upgrade: li scarica, verifica e installa" "  magi ug           upgrade: las descarga, verifica e instala"
+  m "  magi un           undo the last upgrade" "  magi un           annulla l'ultimo upgrade" "  magi un           deshace el último upgrade"
+  m "  magi app          update the apps from the Store (Flatpak)" "  magi app          aggiorna le app del Negozio (Flatpak)" "  magi app          actualiza las apps de la Tienda (Flatpak)"
+  m "  magi app ins NAME install an app from the Store   (magi find NAME to search)" "  magi app ins NOME installa un'app dal Negozio   (magi find NOME per cercarla)" "  magi app ins NOMBRE instala una app de la Tienda   (magi find NOMBRE para buscarla)"
+  m "  magi app rm NAME  remove a Store app" "  magi app rm NOME  rimuove un'app del Negozio" "  magi app rm NOMBRE  elimina una app de la Tienda"
+  m "  magi app ls       list the Store apps" "  magi app ls       elenca le app del Negozio" "  magi app ls       lista las apps de la Tienda"
+  m "  magi find NAME    search apps in the Store" "  magi find NOME    cerca app nel Negozio" "  magi find NOMBRE  busca apps en la Tienda"
+  m "  magi ins FILE     install a package (.mpkg.tar.xz)" "  magi ins FILE     installa un pacchetto (.mpkg.tar.xz)" "  magi ins FILE     instala un paquete (.mpkg.tar.xz)"
+  m "  magi rm NAME      remove a package" "  magi rm NOME      rimuove un pacchetto" "  magi rm NOMBRE    elimina un paquete"
+  m "  magi ls           list installed packages" "  magi ls           elenca i pacchetti installati" "  magi ls           lista los paquetes instalados"
+  m "  magi info NAME    package details" "  magi info NOME    dettagli di un pacchetto" "  magi info NOMBRE  detalles de un paquete"
+  m "  magi who /path    which package owns a file" "  magi who /path    a quale pacchetto appartiene un file" "  magi who /ruta    a qué paquete pertenece un archivo"
+  m "  magi ver          Maginat and kernel version" "  magi ver          versione di Maginat e del kernel" "  magi ver          versión de Maginat y del kernel"
+  m "  magi st           system status" "  magi st           stato del sistema" "  magi st           estado del sistema"
+  m "  magi log          history of installed updates" "  magi log          cronologia degli aggiornamenti installati" "  magi log          historial de actualizaciones instaladas"
+  m "  magi clean        free space (old logs, thumbnails, unused apps)" "  magi clean        libera spazio (log vecchi, miniature, app inutilizzate)" "  magi clean        libera espacio (logs viejos, miniaturas, apps sin usar)"
+  m "  magi wifi         Broadcom Wi-Fi driver (on/off)" "  magi wifi         driver Wi-Fi Broadcom (attiva/disattiva)" "  magi wifi         controlador Wi-Fi Broadcom (activar/desactivar)"
+}
+
+# esegue "$@" come root (sudo, poi pkexec, poi su)
+root() {
+  if [ "$(id -u)" -eq 0 ]; then "$@"
+  elif command -v sudo >/dev/null 2>&1 && sudo -l >/dev/null 2>&1; then sudo env PATH="$PATH" "$@"
+  elif command -v pkexec >/dev/null 2>&1 && [ -n "$DISPLAY" ]; then pkexec env PATH="$PATH" "$@"
+  else m "Enter the administrator (root) password:" "Inserisci la password dell'amministratore (root):" "Introduce la contraseña del administrador (root):"; su -c "$(printf '%q ' "$@")"; fi
+}
+
+up() {
+  local out rc n v d rb
+  out=$("$SYS" controlla 2>&1); rc=$?
+  case $rc in
+    0) m "Updates available:" "Aggiornamenti disponibili:" "Actualizaciones disponibles:"
+       while IFS='|' read -r n v d rb; do
+         [ -n "$n" ] || continue
+         printf '  - %s %s: %s' "$n" "$v" "$d"
+         [ "$rb" = 1 ] && printf '  [%s]' "$(m 'restart needed' 'richiede il riavvio' 'requiere reiniciar')"
+         echo
+       done <<< "$out"
+       echo; m "To install them: magi ug" "Per installarli: magi ug" "Para instalarlas: magi ug";;
+    3) m "Your system is up to date." "Il sistema è aggiornato." "Tu sistema está actualizado.";;
+    *) printf '%s\n' "$out"; return $rc;;
+  esac
+}
+
+# esegue "$@" come l'utente che ha lanciato magi (anche con sudo): le app del Negozio sono per-utente
+utente() {
+  if [ "$(id -u)" -eq 0 ] && [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != root ]; then sudo -u "$SUDO_USER" env HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)" "$@"; else "$@"; fi
+}
+nofp() { command -v flatpak >/dev/null 2>&1 || { m "Flatpak is not installed." "Flatpak non è installato." "Flatpak no está instalado."; return 1; }; }
+flathub() { utente flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1; }
+
+app() {
+  nofp || return 1
+  case "$1" in
+    "")        utente flatpak update --user -y;;
+    ins|install) [ -n "$2" ] || { aiuto; return 1; }; flathub; utente flatpak install --user -y flathub "$2";;
+    rm|remove) [ -n "$2" ] || { aiuto; return 1; }; utente flatpak uninstall --user -y "$2";;
+    ls|list)   utente flatpak list --user --app --columns=name,application,version;;
+    *)         aiuto; return 1;;
+  esac
+}
+
+find_app() {
+  nofp || return 1
+  [ -n "$1" ] || { aiuto; return 1; }
+  flathub; utente flatpak search --columns=name,application,description "$1"
+}
+
+ver() {
+  local pv; pv=$(sed -n 's/^versione=//p' /var/lib/magi-pkg/maginat-base/info 2>/dev/null | head -1)
+  . /etc/os-release 2>/dev/null
+  echo "Maginat ${VERSION:-?}${pv:+  (maginat-base $pv)}"
+  echo "Kernel  $(uname -r)"
+}
+
+st() {
+  . /etc/os-release 2>/dev/null
+  local sb="?" f mode lang inst
+  if [ -d /sys/firmware/efi ]; then
+    mode=UEFI
+    f=$(ls /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | head -1)
+    if [ -n "$f" ]; then [ "$(od -An -t u1 -j4 -N1 "$f" 2>/dev/null | tr -d ' ')" = 1 ] && sb=$(m on "attivo" "activo") || sb=$(m off "disattivato" "desactivado"); fi
+  else mode=BIOS; sb="-"; fi
+  if [ -r /etc/maginat-lang ]; then lang=$(tr -d '[:space:]' < /etc/maginat-lang); inst=$(m "installed system" "sistema installato" "sistema instalado")
+  else lang="-"; inst=$(m "live session" "sessione live" "sesión live"); fi
+  printf '%-14s %s\n' "Maginat:" "${VERSION:-?}  ($inst)"
+  printf '%-14s %s\n' "Kernel:" "$(uname -r)"
+  printf '%-14s %s\n' "$(m Language: Lingua: Idioma:)" "$lang"
+  printf '%-14s %s\n' "Boot:" "$mode   Secure Boot: $sb"
+  printf '%-14s %s\n' "CPU:" "$(sed -n 's/^model name[^:]*: *//p' /proc/cpuinfo | head -1)"
+  printf '%-14s %s\n' "RAM:" "$(free -h 2>/dev/null | awk '/^Mem/{print $3" / "$2}')"
+  printf '%-14s %s\n' "$(m Disk: Disco: Disco:)" "$(df -h / | awk 'NR==2{print $3" / "$2" ("$5")"}')"
+  printf '%-14s %s\n' "$(m Packages: Pacchetti: Paquetes:)" "$("$PKG" elenca 2>/dev/null | wc -l)"
+}
+
+log() {
+  local d i
+  [ -d /var/lib/magi-pkg ] || { m "No history." "Nessuna cronologia." "Sin historial."; return 0; }
+  for d in /var/lib/magi-pkg/*/; do
+    i="$d/info"; [ -f "$i" ] || continue
+    printf '%s  %s %s\n' "$(sed -n 's/^data=//p' "$i" | head -1)" "$(sed -n 's/^nome=//p' "$i" | head -1)" "$(sed -n 's/^versione=//p' "$i" | head -1)"
+  done | sort -r
+}
+
+pulisci_root() {
+  if command -v journalctl >/dev/null 2>&1; then journalctl --vacuum-time=7d >/dev/null 2>&1; fi
+  find /var/log -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \) -mtime +7 -delete 2>/dev/null
+  find /var/tmp -xdev -type f -atime +30 -delete 2>/dev/null
+  return 0
+}
+clean() {
+  local a b
+  a=$(df -k / | awk 'NR==2{print $3}')
+  if [ "$(id -u)" -eq 0 ]; then pulisci_root; else root "$0" _pulisci_root; fi
+  H=$HOME; [ "$(id -u)" -eq 0 ] && [ -n "$SUDO_USER" ] && H=$(getent passwd "$SUDO_USER" | cut -d: -f6)
+  rm -rf "$H"/.cache/thumbnails/* 2>/dev/null
+  command -v flatpak >/dev/null 2>&1 && utente flatpak uninstall --user --unused -y >/dev/null 2>&1
+  b=$(df -k / | awk 'NR==2{print $3}')
+  m "Done. Space freed: $(( (a-b)/1024 )) MB" "Fatto. Spazio liberato: $(( (a-b)/1024 )) MB" "Hecho. Espacio liberado: $(( (a-b)/1024 )) MB"
+}
+
+C="$1"; shift 2>/dev/null
+case "$C" in
+  up|update)            up;;
+  ug|upgrade)           root "$SYS" installa;;
+  un|undo)              root "$SYS" annulla;;
+  app|apps)             app "$@";;
+  find|search)          find_app "$@";;
+  ver|version)          ver;;
+  st|status)            st;;
+  log)                  log;;
+  clean)                clean;;
+  wifi)                 exec maginat-wl-broadcom "$@";;
+  _pulisci_root)        [ "$(id -u)" -eq 0 ] && pulisci_root;;
+  ins|install)          [ -n "$1" ] || { aiuto; exit 1; }; f=$(realpath "$1" 2>/dev/null || echo "$1"); root "$PKG" installa "$f";;
+  rm|remove)            [ -n "$1" ] || { aiuto; exit 1; }; root "$PKG" rimuovi "$1";;
+  ls|list)              "$PKG" elenca;;
+  info)                 [ -n "$1" ] || { aiuto; exit 1; }; "$PKG" info "$1";;
+  who)                  [ -n "$1" ] || { aiuto; exit 1; }; "$PKG" possiede "$1";;
+  help|-h|--help|"")    aiuto;;
+  *)                    aiuto; exit 1;;
+esac
