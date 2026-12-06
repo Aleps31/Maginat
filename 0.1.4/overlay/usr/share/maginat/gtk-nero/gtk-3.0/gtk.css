@@ -1,0 +1,4 @@
+/* Maginat: testi neri in Liberation Serif (stile Times New Roman) per "Aggiorna Maginat" */
+* { font-family: "Liberation Serif", serif; font-size: 15px; color: #000000; }
+label, button, button label { color: #000000; }
+button:disabled, button:disabled label { color: #555555; }

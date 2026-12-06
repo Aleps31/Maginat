@@ -1,0 +1,32 @@
+/* finestra di installazione di Maginat - barra piu' moderna (0.1.4) */
+window, dialog, .background {
+  background-color: #0d131b;
+  color: #cdd6e2;
+}
+label {
+  color: #e3eaf3;
+  font-size: 13px;
+  padding: 12px 30px 2px 30px;
+}
+progressbar {
+  margin: 2px 30px 24px 30px;
+}
+progressbar trough {
+  background-color: #1a2635;
+  border: 1px solid #2b3c52;
+  min-height: 14px;
+  border-radius: 9px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+progressbar progress {
+  background-image: linear-gradient(to bottom, #f9b46f, #f08a3c 55%, #e07a2c);
+  border: none;
+  min-height: 14px;
+  border-radius: 9px;
+  box-shadow: 0 0 10px rgba(240, 138, 60, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+progressbar text {
+  color: #9fb0c4;
+  font-size: 12px;
+  font-weight: bold;
+}

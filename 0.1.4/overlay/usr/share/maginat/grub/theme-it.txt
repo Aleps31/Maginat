@@ -1,0 +1,41 @@
+desktop-image: "background-it.jpg"
+desktop-color: "#061326"
+title-text: ""
+message-font: "Unifont Regular 16"
+message-color: "#FBFCFC"
+message-bg-color: "#122B4E"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
+terminal-font: "Unifont Regular 16"
+
++ boot_menu {
+  left = 50%-390
+  top = 54%
+  width = 780
+  height = 40%
+  item_font = "Unifont Regular 16"
+  item_color = "#00000000"
+  selected_item_font = "Unifont Regular 16"
+  selected_item_color = "#00000000"
+  item_height = 36
+  item_padding = 6
+  item_spacing = 28
+  icon_width = 720
+  icon_height = 44
+  item_icon_space = 0
+  selected_item_pixmap_style = "select_*.png"
+}
+
++ label {
+  id = "__timeout__"
+  left = 0
+  top = 95%
+  width = 100%
+  align = "center"
+  font = "Unifont Regular 16"
+  color = "#C9D6F2"
+  text = "Avvio automatico tra %d secondi"
+}
